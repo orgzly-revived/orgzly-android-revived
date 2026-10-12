@@ -55,6 +55,7 @@ import com.orgzly.android.ui.util.KeyboardUtils;
 import com.orgzly.android.usecase.BookExport;
 import com.orgzly.android.usecase.BookImportGettingStarted;
 import com.orgzly.android.usecase.BookSparseTreeForNote;
+import com.orgzly.android.usecase.NoteReparseStateAndTitles;
 import com.orgzly.android.usecase.SavedSearchCreate;
 import com.orgzly.android.usecase.SavedSearchDelete;
 import com.orgzly.android.usecase.SavedSearchMoveDown;
@@ -516,6 +517,11 @@ public class MainActivity extends CommonActivity
             /* Import Getting Started notebook. */
             if (!AppPreferences.isGettingStartedNotebookLoaded(this)) {
                 UseCaseWorker.schedule(this, new BookImportGettingStarted());
+            }
+
+            /* Stored notes keep the states an older version read; this one may read others. */
+            if (currentVersion != 0) {
+                UseCaseWorker.schedule(this, new NoteReparseStateAndTitles());
             }
 
             /* Open drawer for the first time user. */
