@@ -88,7 +88,7 @@ class AgendaGridFragment : QueryFragment() {
                         onSimpleOpen = { openSimple(it) },
                         calendarState = calendar,
                         groupScheduledWithToday = groupScheduledWithToday,
-                        onNoteAction = { noteId, actionId -> handleActionItemClick(setOf(noteId), actionId) },
+                        onNoteAction = { noteIds, actionId -> handleActionItemClick(noteIds, actionId) },
                     )
                 }
             }

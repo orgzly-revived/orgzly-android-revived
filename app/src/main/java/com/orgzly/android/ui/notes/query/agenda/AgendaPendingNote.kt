@@ -1,26 +1,23 @@
 package com.orgzly.android.ui.notes.query.agenda
 
 import android.content.Context
+import android.graphics.drawable.Drawable
 import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.PopupWindow
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
@@ -29,9 +26,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.res.use
 import com.orgzly.android.ui.notes.NoteItemViewBinder
 import com.orgzly.android.ui.notes.NoteItemViewHolder
 import com.orgzly.android.ui.notes.NotePopup
@@ -49,9 +47,17 @@ internal fun rememberAgendaPendingNoteRenderer(): AgendaPendingNoteRenderer {
     return remember(context, configuration) { AgendaPendingNoteRenderer(context) }
 }
 
-internal class AgendaPendingNoteRenderer(private val context: Context) {
+/**
+ * Draws Overdue notes as the Agenda list does. Its [context] is the screen's: the sheet's own window has a theme of its
+ * own, which would change the colors of the notes and leave out the divider.
+ */
+internal class AgendaPendingNoteRenderer(val context: Context) {
     val binder = NoteItemViewBinder(context, inBook = false)
     private val formatter = UserTimeFormatter(context)
+    val divider: Drawable? = context.obtainStyledAttributes(intArrayOf(android.R.attr.listDivider)).use { it.getDrawable(0) }
+    /** The background of a selected note in the Agenda list. */
+    val selectedBackground: Int = context.obtainStyledAttributes(
+        intArrayOf(com.google.android.material.R.attr.colorSecondaryContainer)).use { it.getColor(0, 0) }
 
     fun describe(row: AgendaPendingRow): String {
         val note = row.item.note
@@ -63,16 +69,17 @@ internal class AgendaPendingNoteRenderer(private val context: Context) {
     }
 }
 
+/** A note of Overdue. A tap and a long press do what [onClick] and [onLongClick] say, a sideways swipe its actions. */
 @Composable
-internal fun AgendaPendingNote(row: AgendaPendingRow, onNoteOpen: (Long) -> Unit, modifier: Modifier = Modifier,
+internal fun AgendaPendingNote(row: AgendaPendingRow, onClick: (Long) -> Unit, modifier: Modifier = Modifier,
                                renderer: AgendaPendingNoteRenderer = rememberAgendaPendingNoteRenderer(),
-                               onNoteAction: (Long, Int) -> Unit = { _, _ -> }) {
+                               onNoteAction: (Set<Long>, Int) -> Unit = { _, _ -> },
+                               selected: Boolean = false, onLongClick: (() -> Unit)? = null) {
     val note = row.item.note
     val description = remember(renderer, row) { renderer.describe(row) }
     var anchor by remember { mutableStateOf<PendingNoteView?>(null) }
     val action by rememberUpdatedState(onNoteAction)
-    Box(modifier.fillMaxWidth().padding(bottom = 2.dp).clip(RoundedCornerShape(5.dp))
-        .background(agendaGridColors().blockBackground)
+    Box(modifier.fillMaxWidth()
         .pointerInput(note.note.id, row.item.timeType) {
             var start = Offset.Zero
             var end = Offset.Zero
@@ -81,19 +88,25 @@ internal fun AgendaPendingNote(row: AgendaPendingRow, onNoteOpen: (Long) -> Unit
                 onHorizontalDrag = { change, _ -> end = change.position },
                 onDragEnd = {
                     if (abs(end.x - start.x) > viewConfiguration.touchSlop) {
-                        anchor?.showActions(note.note.id, start, end, action)
+                        anchor?.showActions(note.note.id, start, end) { id, actionId -> action(setOf(id), actionId) }
                     }
                 },
             )
         }
-        .clickable(role = Role.Button) { onNoteOpen(note.note.id) }
-        .semantics(mergeDescendants = true) { contentDescription = description }
+        .combinedClickable(role = Role.Button, onLongClick = onLongClick) { onClick(note.note.id) }
+        .semantics(mergeDescendants = true) {
+            contentDescription = description
+            this.selected = selected
+        }
         .testTag("agenda_pending_note_${note.note.id}_${row.item.timeType}")) {
-        AndroidView(factory = { PendingNoteView(it) }, modifier = Modifier.fillMaxWidth(),
+        AndroidView(factory = { PendingNoteView(renderer.context) }, modifier = Modifier.fillMaxWidth(),
             onReset = { it.reset() }, update = {
             anchor = it
             NoteItemViewBinder.setupSpacingForDensitySetting(it.context, it.holder.binding)
             renderer.binder.bind(it.holder, note, row.item.timeType)
+            // As the Agenda list marks its selected notes.
+            if (selected) it.holder.itemView.setBackgroundColor(renderer.selectedBackground)
+            else it.holder.itemView.setBackgroundResource(0)
         })
     }
 }
