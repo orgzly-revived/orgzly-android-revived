@@ -126,6 +126,7 @@ public class ListWidgetProvider extends AppWidgetProvider {
                 // Logo - open query
                 Intent openIntent = Intent.makeRestartActivityTask(new ComponentName(context, MainActivity.class));
                 openIntent.putExtra(AppIntent.EXTRA_QUERY_STRING, savedSearch.getQuery());
+                openIntent.putExtra(AppIntent.EXTRA_SEARCH_NAME, savedSearch.getName());
                 openIntent.putExtra(AppIntent.EXTRA_IS_RAW_QUERY, true);
                 openIntent.setData(Uri.parse(serviceIntent.toUri(Intent.URI_INTENT_SCHEME)));
                 remoteViews.setOnClickPendingIntent(R.id.list_widget_header_logo, PendingIntent.getActivity(context, 0, openIntent, ActivityUtils.immutable(PendingIntent.FLAG_UPDATE_CURRENT)));
