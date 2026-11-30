@@ -3,7 +3,7 @@
   "extends": [
     "config:best-practices"
   ],
-  "prConcurrentLimit": 1,
+  "prConcurrentLimit": 2,
   "ignoreDeps": ["com.android.tools.build:gradle"],
   "minimumReleaseAge": "30 days",
   "internalChecksFilter": "strict"
