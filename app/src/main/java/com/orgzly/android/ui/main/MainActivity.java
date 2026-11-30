@@ -21,6 +21,7 @@ import androidx.core.view.GravityCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.drawerlayout.widget.DrawerLayout;
+import androidx.fragment.app.FragmentManager;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 
@@ -169,6 +170,26 @@ public class MainActivity extends CommonActivity
     }
 
     /**
+     * Closes the app once the note displayed on top is closed (back or save), so a note opened
+     * from the widget returns to the widget instead of its notebook and the list of notebooks.
+     */
+    private void finishWhenNoteIsClosed() {
+        FragmentManager fragmentManager = getSupportFragmentManager();
+        fragmentManager.executePendingTransactions();
+        int noteDepth = fragmentManager.getBackStackEntryCount();
+
+        fragmentManager.addOnBackStackChangedListener(new FragmentManager.OnBackStackChangedListener() {
+            @Override
+            public void onBackStackChanged() {
+                if (fragmentManager.getBackStackEntryCount() < noteDepth) {
+                    fragmentManager.removeOnBackStackChangedListener(this);
+                    finish();
+                }
+            }
+        });
+    }
+
+    /**
      * Adds initial set of fragments, depending on intent extras
      */
     private void setupDisplay(Bundle savedInstanceState) {
@@ -187,6 +208,9 @@ public class MainActivity extends CommonActivity
                 DisplayManager.displayBook(getSupportFragmentManager(), bookId, noteId);
                 if (noteId > 0) {
                     DisplayManager.displayExistingNote(getSupportFragmentManager(), bookId, noteId);
+                    if (getIntent().getBooleanExtra(AppIntent.EXTRA_FINISH_AFTER_NOTE, false)) {
+                        finishWhenNoteIsClosed();
+                    }
                 }
             } else if (queryString != null) {
                 DisplayManager.displayQuery(

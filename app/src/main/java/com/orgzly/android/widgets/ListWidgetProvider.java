@@ -285,7 +285,7 @@ public class ListWidgetProvider extends AppWidgetProvider {
         long noteId = intent.getLongExtra(AppIntent.EXTRA_NOTE_ID, 0L);
         long bookId = intent.getLongExtra(AppIntent.EXTRA_BOOK_ID, 0L);
 
-        PendingIntent pi = ActivityUtils.mainActivityPendingIntent(context, bookId, noteId);
+        PendingIntent pi = ActivityUtils.mainActivityPendingIntent(context, bookId, noteId, true);
         try {
             if (Build.VERSION.SDK_INT >= 34) {
                 Bundle options = ActivityOptions.makeBasic()
