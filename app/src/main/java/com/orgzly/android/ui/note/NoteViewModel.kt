@@ -169,7 +169,7 @@ class NoteViewModel(
     }
 
     fun onUserContentChange(content: String) {
-        if (isNew()) {
+        if (isNew() || !AppPreferences.saveCheckboxChangesImmediately(App.getAppContext())) {
             updatePayloadContent(content)
         } else {
             App.EXECUTORS.diskIO().execute {
