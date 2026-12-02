@@ -229,6 +229,12 @@
             android:maxLines="1"
             app:useSimpleSummaryProvider="true"/>
 
+        <SwitchPreference
+            android:key="@string/pref_key_save_checkbox_changes_immediately"
+            android:title="@string/save_checkbox_changes_immediately"
+            android:summary="@string/save_checkbox_changes_immediately_summary"
+            android:defaultValue="@bool/pref_default_save_checkbox_changes_immediately"/>
+
     </PreferenceCategory>
 
     <PreferenceCategory android:title="@string/prefs_title_new_note">

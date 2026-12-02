@@ -772,6 +772,21 @@ public class AppPreferences {
     }
 
     /*
+     * Save checkbox toggles immediately, in the single note view
+     */
+
+    public static boolean saveCheckboxChangesImmediately(Context context) {
+        return getDefaultSharedPreferences(context).getBoolean(
+                context.getResources().getString(R.string.pref_key_save_checkbox_changes_immediately),
+                context.getResources().getBoolean(R.bool.pref_default_save_checkbox_changes_immediately));
+    }
+
+    public static void saveCheckboxChangesImmediately(Context context, boolean value) {
+        String key = context.getResources().getString(R.string.pref_key_save_checkbox_changes_immediately);
+        getDefaultSharedPreferences(context).edit().putBoolean(key, value).apply();
+    }
+
+    /*
      * Log on time shift
      */
 
