@@ -14,6 +14,7 @@ import com.orgzly.android.prefs.AppPreferences
 import com.orgzly.android.query.SimpleFilter
 import com.orgzly.android.query.user.InternalQueryBuilder
 import com.orgzly.android.query.user.InternalQueryParser
+import com.orgzly.android.ui.notes.query.search.SearchHighlighter
 import com.orgzly.android.query.user.SimpleFilterMapper
 import com.orgzly.android.query.user.UnsupportedSimpleFilterException
 import com.orgzly.android.ui.AppBar
@@ -47,6 +48,7 @@ data class QueryState(
     val showRefineButton: Boolean,
     val agendaDays: Int,
     val isForcingHideRefineButton: Boolean,
+    val searchTerms: List<String> = emptyList(),
 ) {
 
     companion object {
@@ -146,7 +148,8 @@ class QueryViewModel @AssistedInject constructor(
             isSimpleMode,
             appBarMode == APP_BAR_DEFAULT_MODE && !forceHideRefineButton,
             queryParser.parse(query).options.agendaDays,
-            forceHideRefineButton
+            forceHideRefineButton,
+            SearchHighlighter.terms(queryParser.parse(query).condition)
         )
     }.state(QueryState.default)
 

@@ -1,5 +1,6 @@
 package com.orgzly.android.ui.notes.query.search
 
+import android.annotation.SuppressLint
 import android.content.Context
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.DiffUtil
@@ -51,6 +52,14 @@ class SearchAdapter(
         noteItemViewBinder.bind(holder, noteView)
 
         getSelection().setBackgroundIfSelected(holder.itemView, note.id)
+    }
+
+    @SuppressLint("NotifyDataSetChanged")
+    fun setHighlightedTerms(terms: List<String>) {
+        if (terms != noteItemViewBinder.highlightedTerms) {
+            noteItemViewBinder.highlightedTerms = terms
+            notifyDataSetChanged()
+        }
     }
 
     override fun getItemId(position: Int): Long {
