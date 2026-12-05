@@ -14,11 +14,13 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.core.view.isVisible
+import com.google.android.material.color.MaterialColors
 import com.orgzly.BuildConfig
 import com.orgzly.R
 import com.orgzly.android.prefs.AppPreferences
 import com.orgzly.android.ui.ImageLoader
 import com.orgzly.android.ui.main.MainActivity
+import com.orgzly.android.ui.notes.query.search.SearchHighlighter
 import com.orgzly.android.ui.util.styledAttributes
 import com.orgzly.android.ui.views.style.CheckboxSpan
 import com.orgzly.android.ui.views.style.DrawerMarkerSpan
@@ -178,6 +180,19 @@ class RichText(context: Context, attrs: AttributeSet?) :
         }
     }
 
+    /** Terms highlighted in the displayed (not the edited) text, such as the words of a search. */
+    private var highlightedTerms: List<String> = emptyList()
+
+    fun setHighlightedTerms(terms: List<String>) {
+        highlightedTerms = terms
+    }
+
+    private fun highlight(text: CharSequence): CharSequence {
+        if (highlightedTerms.isEmpty()) return text
+        val color = MaterialColors.getColor(this, com.google.android.material.R.attr.colorTertiaryContainer)
+        return SearchHighlighter.highlight(text, highlightedTerms, color)
+    }
+
     fun setSourceText(text: CharSequence?) {
         richTextEdit.setText(text)
 
@@ -191,7 +206,7 @@ class RichText(context: Context, attrs: AttributeSet?) :
     }
 
     fun setVisibleText(text: CharSequence) {
-        richTextView.text = text
+        richTextView.text = highlight(text)
     }
 
     fun toEditMode(charOffset: Int) {
@@ -221,7 +236,7 @@ class RichText(context: Context, attrs: AttributeSet?) :
             val parsed = OrgFormatter.parse(
                 source, context, attributes.linkify, attributes.parseCheckboxes)
 
-            richTextView.setText(parsed, TextView.BufferType.SPANNABLE)
+            richTextView.setText(highlight(parsed), TextView.BufferType.SPANNABLE)
 
             ImageLoader.loadImages(richTextView)
 

@@ -35,6 +35,9 @@ class NoteItemViewBinder(private val context: Context, private val inBook: Boole
     // Level offset for narrowing - null when not narrowed, offset value when narrowed
     var levelOffset: Int? = null
 
+    /** Search terms to highlight in titles and content. */
+    var highlightedTerms: List<String> = emptyList()
+
     init {
 
         val titleAttributes = TitleGenerator.TitleAttributes(
@@ -94,6 +97,7 @@ class NoteItemViewBinder(private val context: Context, private val inBook: Boole
     }
 
     private fun setupTitle(holder: NoteItemViewHolder, noteView: NoteView) {
+        holder.binding.itemHeadTitle.setHighlightedTerms(highlightedTerms)
         holder.binding.itemHeadTitle.setVisibleText(generateTitle(noteView))
     }
 
@@ -107,6 +111,7 @@ class NoteItemViewBinder(private val context: Context, private val inBook: Boole
                 holder.binding.itemHeadContent.setTypeface(Typeface.MONOSPACE)
             }
 
+            holder.binding.itemHeadContent.setHighlightedTerms(highlightedTerms)
             holder.binding.itemHeadContent.setSourceText(note.content)
 
             /* If content changes (for example by toggling the checkbox), update the note. */

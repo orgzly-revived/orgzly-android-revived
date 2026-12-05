@@ -143,6 +143,7 @@ class SearchFragment : QueryFragment(), OnViewHolderClickListener<NoteView> {
 
         viewModel.state.collectWithLifecycle { state ->
             binding.topToolbar.subtitle = state.query
+            viewAdapter.setHighlightedTerms(state.searchTerms)
         }
 
         viewModel.events.collectWithLifecycle { event ->
