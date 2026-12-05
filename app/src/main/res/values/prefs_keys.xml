@@ -107,6 +107,23 @@
         <item>@string/pref_value_list_density_compact</item>
     </string-array>
 
+    <string name="pref_key_done_note_opacity" translatable="false">pref_key_done_note_opacity</string>
+    <string name="pref_default_done_note_opacity" translatable="false">45</string>
+    <string-array name="done_note_opacity" translatable="false">
+        <item>45%</item>
+        <item>60%</item>
+        <item>75%</item>
+        <item>90%</item>
+        <item>100%</item>
+    </string-array>
+    <string-array name="done_note_opacity_values" translatable="false">
+        <item>45</item>
+        <item>60</item>
+        <item>75</item>
+        <item>90</item>
+        <item>100</item>
+    </string-array>
+
     <!-- Theme -->
     <string name="pref_key_color_theme" translatable="false">pref_key_color_theme</string>
     <string name="pref_default_color_theme" translatable="false">system</string>
