@@ -193,10 +193,10 @@ class NoteItemViewBinder(private val context: Context, private val inBook: Boole
         val isArchived = tags.contains(ARCHIVE_TAG) || inheritedTags.contains(ARCHIVE_TAG)
         val isCut = NotesClipboard.cutNoteIds().contains(noteView.note.id)
 
-        val alphaValue = if (isDone || isArchived || isCut) {
-            0.45f
-        } else {
-            1.0f
+        val alphaValue = when {
+            isCut -> 0.45f
+            isDone || isArchived -> AppPreferences.doneNoteAlpha(context)
+            else -> 1.0f
         }
 
         holder.binding.run {

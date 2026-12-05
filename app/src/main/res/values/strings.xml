@@ -288,6 +288,7 @@
     <string name="display_planning_times">Display planning times</string>
     <string name="display_planning_times_summary">Display scheduled, deadline and closed times</string>
     <string name="density">Density</string>
+    <string name="done_note_opacity">Opacity of done and archived notes</string>
     <string name="details">Details</string>
     <string name="notebook_details">Notebook details</string>
     <string name="displayed_details_about_notebook">Displayed details about notebook</string>
