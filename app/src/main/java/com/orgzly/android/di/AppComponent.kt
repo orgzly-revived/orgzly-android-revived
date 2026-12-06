@@ -28,6 +28,7 @@ import com.orgzly.android.ui.notes.query.search.SearchFragment
 import com.orgzly.android.ui.refile.RefileFragment
 import com.orgzly.android.ui.repo.BrowserActivity
 import com.orgzly.android.ui.repo.directory.DirectoryRepoActivity
+import com.orgzly.android.ui.repo.singledocument.SingleDocumentRepoActivity
 import com.orgzly.android.ui.repo.dropbox.DropboxRepoActivity
 import com.orgzly.android.ui.repo.git.GitRepoActivity
 import com.orgzly.android.ui.repo.webdav.WebdavRepoActivity
@@ -62,6 +63,7 @@ interface AppComponent {
     fun inject(arg: ReposActivity)
     fun inject(arg: DropboxRepoActivity)
     fun inject(arg: DirectoryRepoActivity)
+    fun inject(arg: SingleDocumentRepoActivity)
     fun inject(arg: WebdavRepoActivity)
     fun inject(arg: GitRepoActivity)
     fun inject(arg: BrowserActivity)

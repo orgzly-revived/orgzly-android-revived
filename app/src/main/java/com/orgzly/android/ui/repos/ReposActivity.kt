@@ -26,6 +26,7 @@ import com.orgzly.android.repos.RepoFactory
 import com.orgzly.android.repos.RepoType
 import com.orgzly.android.ui.CommonActivity
 import com.orgzly.android.ui.repo.directory.DirectoryRepoActivity
+import com.orgzly.android.ui.repo.singledocument.SingleDocumentRepoActivity
 import com.orgzly.android.ui.repo.dropbox.DropboxRepoActivity
 import com.orgzly.android.ui.repo.git.GitRepoActivity
 import com.orgzly.android.ui.repo.webdav.WebdavRepoActivity
@@ -139,6 +140,10 @@ class ReposActivity : CommonActivity(), AdapterView.OnItemClickListener, Activit
                     R.id.repos_options_menu_item_new_directory -> {
                         startRepoActivity(menuItem.itemId)
                     }
+
+                    R.id.repos_options_menu_item_new_single_document -> {
+                        startRepoActivity(menuItem.itemId)
+                    }
                 }
 
                 true
@@ -178,6 +183,10 @@ class ReposActivity : CommonActivity(), AdapterView.OnItemClickListener, Activit
 
         binding.activityReposDirectory.setOnClickListener {
             startRepoActivity(R.id.repos_options_menu_item_new_directory)
+        }
+
+        binding.activityReposSingleDocument.setOnClickListener {
+            startRepoActivity(R.id.repos_options_menu_item_new_single_document)
         }
     }
 
@@ -251,6 +260,11 @@ class ReposActivity : CommonActivity(), AdapterView.OnItemClickListener, Activit
                 return
             }
 
+            R.id.repos_options_menu_item_new_single_document -> {
+                SingleDocumentRepoActivity.start(this)
+                return
+            }
+
             else -> throw IllegalArgumentException("Unknown repo menu item clicked: $id")
         }
     }
@@ -277,6 +291,9 @@ class ReposActivity : CommonActivity(), AdapterView.OnItemClickListener, Activit
 
             RepoType.DOCUMENT ->
                 DirectoryRepoActivity.start(this, repoEntity.id)
+
+            RepoType.SINGLE_DOCUMENT ->
+                SingleDocumentRepoActivity.start(this, repoEntity.id)
 
             RepoType.WEBDAV ->
                 WebdavRepoActivity.start(this, repoEntity.id)
