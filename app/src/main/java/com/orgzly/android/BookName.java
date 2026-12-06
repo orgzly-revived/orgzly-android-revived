@@ -10,6 +10,7 @@ import com.orgzly.android.repos.Rook;
 import com.orgzly.android.repos.VersionedRook;
 import com.orgzly.android.util.LogUtils;
 
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -70,8 +71,8 @@ public class BookName {
     }
 
     public static String getRepoRelativePath(Uri repoUri, Uri fileUri) {
-        /* The content:// repository type requires special handling */
-        if ("content".equals(repoUri.getScheme())) {
+        /* A content:// directory tree requires special handling */
+        if ("content".equals(repoUri.getScheme()) && isTreeUri(repoUri)) {
             String repoUriLastSegment = repoUri.toString().replaceAll("^.*/", "");
             String repoRootUriSegment = repoUri + "/document/" + repoUriLastSegment + "%2F";
             return Uri.decode(fileUri.toString().replace(repoRootUriSegment, ""));
@@ -82,6 +83,14 @@ public class BookName {
                     fileUri.toString().replace(repoUri.toString(), "")
             ).replaceFirst("^/", "");
         }
+    }
+
+    /**
+     * Same test as DocumentsContract.isTreeUri, which needs API 24.
+     */
+    private static boolean isTreeUri(Uri uri) {
+        List<String> segments = uri.getPathSegments();
+        return segments.size() >= 2 && "tree".equals(segments.get(0));
     }
 
     public static BookName fromRook(Rook rook) {

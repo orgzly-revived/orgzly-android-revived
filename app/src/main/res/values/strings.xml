@@ -172,6 +172,9 @@
     <string name="canceled">Canceled</string>
     <string name="canceling">Canceling…</string>
     <string name="directory">Directory</string>
+    <string name="single_document">Single file</string>
+    <string name="single_document_no_file_selected">Select a file first</string>
+    <string name="single_document_permission_not_granted">The storage provider does not allow keeping access to this file</string>
 
     <string name="fragment_repo_dropbox_directory_desc">Directory inside Dropbox (e.g. “/Documents/Orgzly”)</string>
     <string name="directory_uri">Directory URI</string>
