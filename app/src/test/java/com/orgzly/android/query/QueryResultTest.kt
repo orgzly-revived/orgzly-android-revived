@@ -465,6 +465,31 @@ class QueryResultTest {
     }
 
     @Test
+    fun testLiteralUnderscoreInInheritedAndOwnTagSearch() {
+        setupBook("notebook-1",
+            """* Direct tag :_work:
+                |** Inherited tag
+                |* Control tag :xwork:
+                |""".trimMargin())
+
+        assertThat(searchNotes("t._work").map { it.note.title },
+            `is`(listOf("Direct tag", "Inherited tag")))
+        assertThat(searchNotes("tn._work").map { it.note.title }, `is`(listOf("Direct tag")))
+        assertThat(searchNotes(".t._work").map { it.note.title }, `is`(listOf("Control tag")))
+    }
+
+    @Test
+    fun testLiteralPercentAndEscapeCharacterInTagSearch() {
+        setupBook("notebook-1",
+            """* Literal tag :progress!50%:
+                |* Control tag :progressx500:
+                |""".trimMargin())
+
+        assertThat(searchNotes("t.50%").map { it.note.title }, `is`(listOf("Literal tag")))
+        assertThat(searchNotes("tn.!50").map { it.note.title }, `is`(listOf("Literal tag")))
+    }
+
+    @Test
     fun testInactiveScheduled() {
         setupBook("notebook-1", "* Note A\nSCHEDULED: [2020-07-01]")
 
