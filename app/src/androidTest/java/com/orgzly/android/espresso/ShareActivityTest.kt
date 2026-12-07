@@ -30,6 +30,7 @@ import com.orgzly.android.ui.share.ShareActivity
 import org.hamcrest.Matchers.allOf
 import org.hamcrest.Matchers.not
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -52,7 +53,8 @@ class ShareActivityTest : OrgzlyTest() {
             extraText: String? = null,
             extraStreamUri: String? = null,
             queryString: String? = null,
-            extraSubjectText: String? = null): ActivityScenario<ShareActivity> {
+            extraSubjectText: String? = null,
+            bookId: Long? = null): ActivityScenario<ShareActivity> {
 
         val intent = Intent(context, ShareActivity::class.java)
 
@@ -78,6 +80,10 @@ class ShareActivityTest : OrgzlyTest() {
 
         if (extraSubjectText != null) {
             intent.putExtra(Intent.EXTRA_SUBJECT, extraSubjectText)
+        }
+
+        if (bookId != null) {
+            intent.putExtra(AppIntent.EXTRA_BOOK_ID, bookId)
         }
 
         return ActivityScenario.launch(intent)
@@ -414,5 +420,27 @@ class ShareActivityTest : OrgzlyTest() {
                 queryString = "b.foo")
 
         onView(withId(R.id.location_button)).check(matches(withText("foo")))
+    }
+
+    @Test
+    fun testDeletedBookFromShortcutFallsBackToDefaultBook() {
+        val book = testUtils.setupBook("deleted-book", "")
+        dataRepository.deleteBook(book, false)
+
+        startActivityWithIntent(
+                action = Intent.ACTION_SEND,
+                type = "text/plain",
+                extraText = "This is some shared text",
+                bookId = book.book.id)
+
+        onSnackbar().check(matches(withText(R.string.share_target_book_not_found)))
+        onView(withId(R.id.location_button))
+                .check(matches(withText(context.getString(R.string.default_share_notebook))))
+
+        setNoteTitle("Note 1")
+        onView(withId(R.id.done)).perform(click())
+
+        val defaultBook = dataRepository.getBook(context.getString(R.string.default_share_notebook))
+        assertEquals(defaultBook!!.id, dataRepository.getLastNote("Note 1")!!.position.bookId)
     }
 }

@@ -187,6 +187,11 @@ public class ShareActivity extends CommonActivity
                 LogUtils.d(TAG, "Using book " + data.bookId
                         + " from passed shortcut ID");
         }
+        // A shortcut can still point to a notebook that has been deleted since it was created
+        if (data.bookId != null && dataRepository.getBook(data.bookId) == null) {
+            data.bookId = null;
+            mError = getString(R.string.share_target_book_not_found);
+        }
 
         if (intent.hasExtra(AppIntent.EXTRA_CAPTURE_TEMPLATE_ID)) {
             String templateId = intent.getStringExtra(AppIntent.EXTRA_CAPTURE_TEMPLATE_ID);
