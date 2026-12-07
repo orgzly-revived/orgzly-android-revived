@@ -176,6 +176,11 @@ class SqliteQueryBuilder(val context: Context) {
         }
     }
 
+    private fun tagLikePattern(tag: String): String {
+        val escapedTag = tag.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+        return "%$escapedTag%"
+    }
+
     private fun toString(expr: Condition?): String {
         fun not(not: Boolean, selection: String): String = if (not) "NOT($selection)" else selection
 
@@ -219,13 +224,16 @@ class SqliteQueryBuilder(val context: Context) {
             }
 
             is Condition.HasTag -> {
-                repeat(2) { arguments.add("%${expr.tag}%") }
-                not(expr.not, "(COALESCE(tags, '') LIKE ? OR COALESCE(inherited_tags, '') LIKE ?)")
+                val pattern = tagLikePattern(expr.tag)
+                repeat(2) { arguments.add(pattern) }
+                not(expr.not,
+                    "(COALESCE(tags, '') LIKE ? ESCAPE '!' OR " +
+                        "COALESCE(inherited_tags, '') LIKE ? ESCAPE '!')")
             }
 
             is Condition.HasOwnTag -> {
-                arguments.add("%${expr.tag}%")
-                not(expr.not, "(COALESCE(tags, '') LIKE ?)")
+                arguments.add(tagLikePattern(expr.tag))
+                not(expr.not, "(COALESCE(tags, '') LIKE ? ESCAPE '!')")
             }
 
             is Condition.Event -> {
