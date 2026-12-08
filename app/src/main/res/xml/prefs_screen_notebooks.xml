@@ -186,6 +186,12 @@
             android:defaultValue="@bool/pref_default_log_done"/>
 
         <SwitchPreference
+            android:key="@string/pref_key_save_checkbox_changes_immediately"
+            android:title="@string/save_checkbox_changes_immediately"
+            android:summary="@string/save_checkbox_changes_immediately_summary"
+            android:defaultValue="@bool/pref_default_save_checkbox_changes_immediately"/>
+
+        <SwitchPreference
             android:key="@string/pref_key_log_on_time_shift"
             android:title="@string/log_on_time_shift"
             android:summary="@string/log_on_time_shift_summary"
