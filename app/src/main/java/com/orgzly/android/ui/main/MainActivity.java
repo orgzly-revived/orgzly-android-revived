@@ -176,6 +176,7 @@ public class MainActivity extends CommonActivity
             long bookId = getIntent().getLongExtra(AppIntent.EXTRA_BOOK_ID, 0L);
             long noteId = getIntent().getLongExtra(AppIntent.EXTRA_NOTE_ID, 0L);
             String queryString = getIntent().getStringExtra(AppIntent.EXTRA_QUERY_STRING);
+            String searchName = getIntent().getStringExtra(AppIntent.EXTRA_SEARCH_NAME);
             boolean isRawQuery = getIntent().getBooleanExtra(AppIntent.EXTRA_IS_RAW_QUERY, false);
 
             if (BuildConfig.LOG_DEBUG) LogUtils.d(TAG, bookId, noteId, queryString);
@@ -192,7 +193,7 @@ public class MainActivity extends CommonActivity
                 DisplayManager.displayQuery(
                         getSupportFragmentManager(),
                         queryString,
-                        null,
+                        searchName,
                         isRawQuery,
                         true
                 );
