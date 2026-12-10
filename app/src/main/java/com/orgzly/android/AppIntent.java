@@ -46,6 +46,7 @@ public class AppIntent {
     public static final String EXTRA_BOOK_ID = "com.orgzly.intent.extra.BOOK_ID";
     public static final String EXTRA_BOOK_PREFACE = "com.orgzly.intent.extra.BOOK_PREFACE";
     public static final String EXTRA_NOTE_ID = "com.orgzly.intent.extra.NOTE_ID";
+    public static final String EXTRA_FINISH_AFTER_NOTE = "com.orgzly.intent.extra.FINISH_AFTER_NOTE";
     public static final String EXTRA_NOTE_CONTENT = "com.orgzly.intent.extra.NOTE_CONTENT";
     public static final String EXTRA_QUERY_STRING = "com.orgzly.intent.extra.QUERY_STRING";
     public static final String EXTRA_IS_RAW_QUERY = "com.orgzly.intent.extra.IS_RAW_QUERY";
