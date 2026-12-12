@@ -1,6 +1,5 @@
 package com.orgzly.android.data
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.res.Resources
@@ -1733,31 +1732,27 @@ class DataRepository @Inject constructor(
         insertNoteEvents(noteId, title, content, properties)
     }
 
-    /**
-     * Events may come from the note's title, content or properties
-     */
     private fun insertNoteEvents(noteId: Long, title: String, content: String?, properties: OrgProperties?) {
-        if (title.isNotEmpty()) {
-            parseAndInsertEvents(noteId, title)
-        }
+        insertNoteEvents(noteId, eventRangeIds(title, content, properties))
+    }
 
-        if (!content.isNullOrEmpty()) {
-            parseAndInsertEvents(noteId, content)
-        }
-
-        if (properties != null && !properties.isEmpty) {
-            for (property: OrgProperty in properties.all) {
-                parseAndInsertEvents(noteId, property.value)
-            }
+    private fun insertNoteEvents(noteId: Long, rangeIds: List<Long>) {
+        for (rangeId in rangeIds) {
+            db.noteEvent().replace(NoteEvent(noteId, rangeId))
         }
     }
 
-    private fun parseAndInsertEvents(noteId: Long, str: String) {
-        OrgActiveTimestamps.parse(str).forEach { range ->
-            getOrgRangeId(range)?.let { orgRangeId ->
-                db.noteEvent().replace(NoteEvent(noteId, orgRangeId))
+    /** Events may come from the note's title, content or properties. */
+    private fun eventRangeIds(title: String, content: String?, properties: OrgProperties?): List<Long> = buildList {
+        fun collect(text: String) {
+            OrgActiveTimestamps.parse(text).forEach { range ->
+                getOrgRangeId(range)?.let { add(it) }
             }
         }
+
+        if (title.isNotEmpty()) collect(title)
+        if (!content.isNullOrEmpty()) collect(content)
+        properties?.all?.forEach { collect(it.value) }
     }
 
     /**
@@ -1879,16 +1874,7 @@ class DataRepository @Inject constructor(
         // Delete all notes from this book
         db.note().deleteByBookId(bookId)
 
-        /*
-         * Maps node's lft to database id.
-         * Used to update parent id and insert ancestors.
-         * Not using SparseArray as speed is preferred over memory here.
-         */
-        @SuppressLint("UseSparseArrays") val lft2id = HashMap<Long, Long>()
-
-        /* Set of ids for which parent is already set. */
-        val notesWithParentSet = HashSet<Long>()
-
+        val writer = NotebookImportWriter(db)
 
         val useCreatedAtProperty = AppPreferences.createdAt(context)
         val createdAtProperty = AppPreferences.createdAtProperty(context)
@@ -1946,42 +1932,19 @@ class DataRepository @Inject constructor(
                                     position = position
                             )
 
-                            val noteId = db.note().insert(note)
-
-                            insertNoteProperties(noteId, node.head.properties)
-                            insertNoteEvents(noteId, note.title, note.content, node.head.properties)
-
-                            /*
-                             * Update notes' parent IDs and insert ancestors.
-                             * Going through all descendants - nodes between lft and rgt.
-                             *
-                             *  lft:  1    2    3    4    5   6
-                             *            L2   l1   r2   R2
-                             */
-                            lft2id[node.lft] = noteId
-                            for (index in node.lft + 1 until node.rgt) {
-                                val descendantId = lft2id[index]
-                                if (descendantId != null) {
-                                    if (!notesWithParentSet.contains(descendantId)) {
-                                        db.note().updateParentForNote(descendantId, noteId)
-
-                                        if (startFolded && position.level > 0) {
-                                            db.note().setFoldedUnder(descendantId, noteId)
-                                        }
-
-                                        notesWithParentSet.add(descendantId)
-                                    }
-
-                                    db.noteAncestor().insert(NoteAncestor(
-                                            noteId = descendantId,
-                                            bookId = bookId,
-                                            ancestorNoteId = noteId))
-                                }
+                            val properties = node.head.properties
+                            // Resolve ranges in parser order, before the next note's planning dates.
+                            val events = eventRangeIds(note.title, note.content, properties)
+                            writer.add(note) { noteId ->
+                                insertNoteProperties(noteId, properties)
+                                insertNoteEvents(noteId, events)
                             }
                         }
 
                         @Throws(IOException::class)
                         override fun onFile(file: OrgFile) {
+                            writer.finish()
+
                             val settings = OrgFileSettings.fromPreface(file.preface)
                             val filetags = Tags.fromList(settings?.filetags)
 
