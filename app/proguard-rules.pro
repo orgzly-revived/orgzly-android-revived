@@ -52,9 +52,22 @@
 
 -keepclassmembers enum com.orgzly.android.ui.refile.RefileLocation$Type { *; }
 
--keep public class org.apache.sshd.common.util.security.bouncycastle.BouncyCastleSecurityProviderRegistrar
--keep public class org.apache.sshd.common.util.security.eddsa.EdDSASecurityProviderRegistrar
--keep public class net.i2p.crypto.eddsa.**
+# SSHD creates its I/O factory and security provider registrars reflectively.
+# Since AGP 9, keeping a class no longer keeps its no-arg constructor.
+-keep public class org.apache.sshd.common.io.nio2.Nio2ServiceFactoryFactory {
+    public <init>();
+}
+-keep public class org.apache.sshd.common.util.security.bouncycastle.BouncyCastleSecurityProviderRegistrar {
+    public <init>();
+}
+-keep public class org.apache.sshd.common.util.security.eddsa.EdDSASecurityProviderRegistrar {
+    public <init>();
+}
+
+# SSHD and JCA load the EdDSA provider and its services by name.
+-keep public class net.i2p.crypto.eddsa.** {
+    public <init>();
+}
 
 -keepnames public class * extends org.eclipse.jgit.nls.TranslationBundle
 -keepclassmembers class * extends org.eclipse.jgit.nls.TranslationBundle { *; }
