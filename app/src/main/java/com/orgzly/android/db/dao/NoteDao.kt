@@ -1,9 +1,12 @@
 package com.orgzly.android.db.dao
 
 import androidx.lifecycle.LiveData
+import androidx.room.ColumnInfo
 import androidx.room.Dao
+import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import com.orgzly.android.db.OrgzlyDatabase
 import com.orgzly.android.db.entity.Note
 import com.orgzly.android.db.entity.NotePosition
@@ -304,11 +307,17 @@ abstract class NoteDao : BaseDao<Note> {
     @Query("UPDATE notes SET folded_under_id = :foldedUnder WHERE id IN (:ids) AND folded_under_id = 0")
     abstract fun foldUnfolded(ids: Set<Long>, foldedUnder: Long)
 
-    @Query("UPDATE notes SET folded_under_id = :parentId WHERE id = :noteId")
-    abstract fun setFoldedUnder(noteId: Long, parentId: Long)
+    @Insert
+    abstract fun insertImportedNotes(notes: List<Note>): LongArray
 
-    @Query("UPDATE notes SET parent_id = :parentId WHERE id = :noteId")
-    abstract fun updateParentForNote(noteId: Long, parentId: Long)
+    data class ImportedParent(
+        val id: Long,
+        @ColumnInfo(name = "parent_id") val parentId: Long,
+        @ColumnInfo(name = "folded_under_id") val foldedUnderId: Long,
+    )
+
+    @Update(entity = Note::class)
+    abstract fun updateImportedParents(parents: List<ImportedParent>)
 
     @Query("""
         UPDATE notes
