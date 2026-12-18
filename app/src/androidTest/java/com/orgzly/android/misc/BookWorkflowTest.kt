@@ -7,6 +7,7 @@ import com.orgzly.android.query.user.DottedQueryParser
 import com.orgzly.android.ui.NotePlace
 import com.orgzly.android.ui.NoteStates
 import com.orgzly.android.ui.Place
+import com.orgzly.android.ui.note.NotePayload
 import com.orgzly.android.usecase.NoteCopy
 import com.orgzly.android.usecase.NotePaste
 import com.orgzly.android.usecase.NoteRefile
@@ -145,6 +146,35 @@ class BookWorkflowTest : OrgzlyTest() {
         val note = dataRepository.getLastNote("Abandoned")!!
         assertEquals("CNCL", note.state)
         assertEquals("Abandoned", note.title)
+    }
+
+    // --- new notes ---
+
+    @Test
+    fun testNewNoteGetsTheNotebooksFirstStateForOneItLacks() {
+        val (book) = testUtils.setupBook("book-a", "#+TODO: WAIT NEXT | CNCL\n")
+
+        dataRepository.createNote(NotePayload(title = "Task", state = "TODO"), NotePlace(book.id))
+
+        assertEquals("WAIT", stateOf("Task"))
+    }
+
+    @Test
+    fun testNewDoneNoteGetsTheNotebooksFirstDoneState() {
+        val (book) = testUtils.setupBook("book-a", "#+TODO: WAIT | CNCL\n")
+
+        dataRepository.createNote(NotePayload(title = "Task", state = "DONE"), NotePlace(book.id))
+
+        assertEquals("CNCL", stateOf("Task"))
+    }
+
+    @Test
+    fun testNewNoteKeepsAStateTheNotebookDeclares() {
+        val (book) = testUtils.setupBook("book-a", "#+TODO: WAIT NEXT | CNCL\n")
+
+        dataRepository.createNote(NotePayload(title = "Task", state = "NEXT"), NotePlace(book.id))
+
+        assertEquals("NEXT", stateOf("Task"))
     }
 
     // --- notes moving between notebooks ---

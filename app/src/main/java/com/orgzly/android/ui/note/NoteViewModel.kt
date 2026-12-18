@@ -89,7 +89,8 @@ class NoteViewModel(
             }
 
             notePayload = if (isNew()) {
-                payload ?: NoteBuilder.newPayload(App.getAppContext(), title.orEmpty(), content)
+                (payload ?: NoteBuilder.newPayload(App.getAppContext(), title.orEmpty(), content))
+                    .let { it.copy(state = dataRepository.newNoteStateIn(bookId, it.state)) }
             } else {
                 dataRepository.getNotePayload(noteId)
             }
@@ -309,6 +310,15 @@ class NoteViewModel(
     }
 
     fun setBook(b: BookView) {
+        val context = App.getAppContext()
+
+        notePayload = notePayload?.let {
+            it.copy(state = BookWorkflow.stateIn(
+                BookWorkflow.of(context, b.book.preface),
+                it.state,
+                BookWorkflow.of(context, bookView.value?.book?.preface)))
+        }
+
         bookId = b.book.id
         bookView.value = b
     }

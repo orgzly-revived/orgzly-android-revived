@@ -4,6 +4,7 @@ import android.content.Context
 import com.orgzly.android.db.dao.BookDao
 import com.orgzly.android.prefs.AppPreferences
 import com.orgzly.android.prefs.StateWorkflows
+import com.orgzly.android.ui.NoteStates
 import com.orgzly.org.OrgFileSettings
 
 /**
@@ -42,6 +43,27 @@ object BookWorkflow {
 
     fun doneKeywords(context: Context, preface: String?): Set<String> =
         of(context, preface).flatMapTo(LinkedHashSet()) { it.doneKeywords }
+
+    /**
+     * [state] as [target] can hold it: kept when [target] declares it, otherwise [target]'s first
+     * state of the same kind, so a done note stays done. Its kind is read from [source].
+     */
+    fun stateIn(target: StateWorkflows, state: String?, source: StateWorkflows): String? {
+        if (state.isNullOrBlank() || state == NoteStates.NO_STATE_KEYWORD) {
+            return state
+        }
+
+        val todo = target.flatMap { it.todoKeywords }
+        val done = target.flatMap { it.doneKeywords }
+
+        if (state in todo || state in done) {
+            return state
+        }
+
+        val isDone = source.any { state in it.doneKeywords }
+
+        return (if (isDone) done else todo).firstOrNull()
+    }
 
     /** The states in every one of [states], in the order of the first. */
     fun shared(states: List<List<String>>): List<String> =

@@ -1,7 +1,10 @@
 package com.orgzly.android.data
 
+import com.orgzly.android.prefs.StateWorkflows
+import com.orgzly.android.ui.NoteStates
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -53,6 +56,60 @@ class BookWorkflowTest {
         val preface = "#+TODO: TODO | DONE\n#+TODO: BUG | FIXED\n"
         assertEquals(listOf("TODO", "BUG"), todo(preface))
         assertEquals(listOf("DONE", "FIXED"), done(preface))
+    }
+
+    // --- a state moving into a notebook ---
+
+    private val app = StateWorkflows("TODO NEXT | DONE")
+
+    @Test
+    fun `a state the notebook declares is kept`() {
+        assertEquals("NEXT", BookWorkflow.stateIn(StateWorkflows("WAIT NEXT | DONE"), "NEXT", app))
+    }
+
+    @Test
+    fun `a todo state the notebook lacks becomes its first todo state`() {
+        assertEquals("WAIT", BookWorkflow.stateIn(StateWorkflows("WAIT NEXT | CNCL"), "TODO", app))
+    }
+
+    @Test
+    fun `a done state the notebook lacks becomes its first done state`() {
+        assertEquals("CNCL", BookWorkflow.stateIn(StateWorkflows("WAIT | CNCL FIN"), "DONE", app))
+    }
+
+    @Test
+    fun `no state stays no state`() {
+        val target = StateWorkflows("WAIT | CNCL")
+        assertNull(BookWorkflow.stateIn(target, null, app))
+        assertEquals("", BookWorkflow.stateIn(target, "", app))
+        assertEquals(NoteStates.NO_STATE_KEYWORD,
+            BookWorkflow.stateIn(target, NoteStates.NO_STATE_KEYWORD, app))
+    }
+
+    @Test
+    fun `a notebook without a state of that kind leaves the note without one`() {
+        assertNull(BookWorkflow.stateIn(StateWorkflows("| CNCL"), "TODO", app))
+    }
+
+    /** Whatever goes in, the result is no state or one the notebook declares, of the same kind. */
+    @Test
+    fun `the result is always a state of the notebook, of the same kind`() {
+        val workflows = listOf("TODO NEXT | DONE", "WAIT | CNCL FIN", "A B C", "X | Y\nP | Q", "| Z")
+            .map { StateWorkflows(it) }
+        val states = workflows.flatMap { w -> w.flatMap { it.todoKeywords + it.doneKeywords } }
+
+        for (source in workflows) for (target in workflows) for (state in states) {
+            val result = BookWorkflow.stateIn(target, state, source) ?: continue
+
+            val sourceDone = source.any { state in it.doneKeywords }
+            val targetDone = target.flatMap { it.doneKeywords }
+            val targetTodo = target.flatMap { it.todoKeywords }
+
+            assertTrue("$state into $target gave $result", result in targetTodo + targetDone)
+            if (state !in targetTodo + targetDone) {
+                assertEquals("$state into $target", sourceDone, result in targetDone)
+            }
+        }
     }
 
     // --- states shared by several notebooks ---

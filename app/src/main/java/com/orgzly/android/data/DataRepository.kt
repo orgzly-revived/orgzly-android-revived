@@ -1543,10 +1543,21 @@ class DataRepository @Inject constructor(
             notePayload
         }
 
+        // The setting, a capture template or another app can name a state the notebook does not
+        // declare, and its file would then read that keyword as part of the title.
+        val state = newNoteStateIn(target.bookId, payload.state)
+
         return db.runInTransaction(Callable {
-            createNote(payload, target, createdAt)
+            createNote(payload.copy(state = state), target, createdAt)
         })
     }
+
+    /** [state], picked against the app's states, as notebook [bookId] can hold it. */
+    fun newNoteStateIn(bookId: Long, state: String?): String? =
+        BookWorkflow.stateIn(
+            BookWorkflow.of(context, db.book().get(bookId)?.preface),
+            state,
+            StateWorkflows(AppPreferences.states(context)))
 
     private fun createNote(notePayload: NotePayload, target: NotePlace, time: Long): Note {
         if (BuildConfig.LOG_DEBUG) LogUtils.d(TAG, notePayload, target, time)
