@@ -84,7 +84,8 @@ class SingleDocumentRepo(repoWithProps: RepoWithProps, private val context: Cont
             throw IOException("$fileName was saved, but reading it back returned different content")
         }
 
-        return versionedRook(fileName, written)
+        // The provider may not have updated the modification time yet
+        return versionedRook(fileName, written, System.currentTimeMillis())
     }
 
     override fun renameBook(oldFullUri: Uri, newName: String): VersionedRook {
@@ -125,8 +126,13 @@ class SingleDocumentRepo(repoWithProps: RepoWithProps, private val context: Cont
         }
     }
 
-    private fun versionedRook(fileName: String, content: ByteArray): VersionedRook {
-        val mtime = DocumentFile.fromSingleUri(context, repoUri)?.lastModified() ?: 0L
+    /** @param mtime defaults to the modification time the provider reports, or now if it reports none */
+    private fun versionedRook(
+        fileName: String,
+        content: ByteArray,
+        mtime: Long = DocumentFile.fromSingleUri(context, repoUri)?.lastModified()?.takeIf { it > 0 }
+            ?: System.currentTimeMillis()
+    ): VersionedRook {
         return VersionedRook(repoId, RepoType.SINGLE_DOCUMENT, repoUri, bookUri(repoUri, fileName), revision(content), mtime)
     }
 

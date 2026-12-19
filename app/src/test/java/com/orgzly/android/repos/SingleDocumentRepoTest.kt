@@ -147,6 +147,35 @@ class SingleDocumentRepoTest {
     }
 
     @Test
+    fun modificationTimeIsTheProvidersWhenItReportsOne() {
+        val repo = repoInstance(setupRepo())
+
+        assertEquals(FakeDocumentProvider.lastModified, repo.books.single().mtime)
+    }
+
+    @Test
+    fun modificationTimeIsNowWhenTheProviderReportsNone() {
+        FakeDocumentProvider.lastModified = 0
+        val repo = repoInstance(setupRepo())
+        val before = System.currentTimeMillis()
+
+        assertTrue(repo.books.single().mtime >= before)
+    }
+
+    @Test
+    fun modificationTimeOfAStoredFileIsNow() {
+        val repo = repoInstance(setupRepo())
+        val file = File.createTempFile("local", ".org").apply { writeText("* Local note\n") }
+        val before = System.currentTimeMillis()
+
+        try {
+            assertTrue(repo.storeBook(file, "todo.org").mtime >= before)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
     fun revisionChangesWithTheContent() {
         val repo = repoInstance(setupRepo())
         val before = repo.books.single().revision
