@@ -31,6 +31,9 @@ class SingleDocumentRepoActivity : CommonActivity() {
     /** The document of the repository being edited. */
     private var savedUri: Uri? = null
 
+    /** Documents picked here, whose permissions are released unless a repository keeps them. */
+    private val pickedUris = mutableSetOf<Uri>()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         App.appComponent.inject(this)
 
@@ -53,6 +56,8 @@ class SingleDocumentRepoActivity : CommonActivity() {
         if (viewModel.repoId != 0L) { // Editing existing
             savedUri = viewModel.loadRepoProperties()?.let { Uri.parse(it.repo.url) }
         }
+
+        savedInstanceState?.getStringArrayList(STATE_PICKED_URIS)?.mapTo(pickedUris, Uri::parse)
 
         val restored = savedInstanceState?.getString(STATE_DOCUMENT_URI)
 
@@ -88,6 +93,15 @@ class SingleDocumentRepoActivity : CommonActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         documentUri?.let { outState.putString(STATE_DOCUMENT_URI, it.toString()) }
+        outState.putStringArrayList(STATE_PICKED_URIS, ArrayList(pickedUris.map(Uri::toString)))
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+
+        if (isFinishing) {
+            releaseUnusedPermissions()
+        }
     }
 
     private val openDocument =
@@ -105,9 +119,32 @@ class SingleDocumentRepoActivity : CommonActivity() {
             return
         }
 
+        releaseUnusedPermissions(keep = uri)
+        pickedUris.add(uri)
+
         if (showDocument(uri)) {
             binding.activityRepoSingleDocumentName.error = null
         }
+    }
+
+    /**
+     * Releases the permissions of the documents picked here and of the document being
+     * replaced, except [keep] and the documents of repositories.
+     */
+    private fun releaseUnusedPermissions(keep: Uri? = null) {
+        val unused = (pickedUris + listOfNotNull(savedUri)).filter { uri ->
+            uri != keep && dataRepository.getRepo(uri.toString()) == null
+        }
+
+        for (uri in unused) {
+            try {
+                contentResolver.releasePersistableUriPermission(uri, SingleDocumentRepo.PERMISSION_FLAGS)
+            } catch (e: SecurityException) {
+                // Not held
+            }
+        }
+
+        pickedUris.removeAll(unused.toSet())
     }
 
     /**
@@ -158,6 +195,8 @@ class SingleDocumentRepoActivity : CommonActivity() {
         private const val ARG_REPO_ID = "repo_id"
 
         private const val STATE_DOCUMENT_URI = "document_uri"
+
+        private const val STATE_PICKED_URIS = "picked_uris"
 
         @JvmStatic
         @JvmOverloads

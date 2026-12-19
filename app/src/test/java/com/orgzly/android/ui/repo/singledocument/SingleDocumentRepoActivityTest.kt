@@ -43,6 +43,8 @@ class SingleDocumentRepoActivityTest {
 
     private val documentUri: Uri = DocumentsContract.buildDocumentUri(AUTHORITY, "8F3A21C9!104")
 
+    private val otherUri: Uri = DocumentsContract.buildDocumentUri(AUTHORITY, "8F3A21C9!105")
+
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
@@ -68,11 +70,93 @@ class SingleDocumentRepoActivityTest {
 
         val controller = launch(repo.id)
         pick(controller.get(), documentUri)
-        save(controller.get())
+        save(controller)
 
-        assertTrue(controller.get().isFinishing)
         assertEquals(repo.id, data.dataRepository.getRepo(documentUri.toString())!!.id)
         assertNotNull(data.dataRepository.getBookView(bookId)!!.linkRepo)
+    }
+
+    @Test
+    fun pickingAnotherFileReleasesThePreviousOne() {
+        val controller = launch()
+        pick(controller.get(), otherUri)
+        pick(controller.get(), documentUri)
+
+        assertEquals(listOf(documentUri), heldUris())
+    }
+
+    @Test
+    fun leavingWithoutSavingReleasesThePickedFile() {
+        val controller = launch()
+        pick(controller.get(), documentUri)
+
+        leave(controller)
+
+        assertEquals(emptyList<Uri>(), heldUris())
+    }
+
+    @Test
+    fun savingKeepsThePickedFile() {
+        val controller = launch()
+        pick(controller.get(), documentUri)
+
+        save(controller)
+
+        assertNotNull(data.dataRepository.getRepo(documentUri.toString()))
+        assertEquals(listOf(documentUri), heldUris())
+    }
+
+    @Test
+    fun replacingTheFileReleasesTheOldOne() {
+        val repo = setupRepo(documentUri)
+
+        val controller = launch(repo.id)
+        pick(controller.get(), otherUri)
+        save(controller)
+
+        assertEquals(listOf(otherUri), heldUris())
+    }
+
+    @Test
+    fun leavingAnEditedRepositoryKeepsItsFile() {
+        val repo = setupRepo(documentUri)
+
+        val controller = launch(repo.id)
+        pick(controller.get(), otherUri)
+        leave(controller)
+
+        assertEquals(listOf(documentUri), heldUris())
+    }
+
+    @Test
+    fun fileOfAnotherRepositoryIsNotReleased() {
+        setupRepo(documentUri)
+
+        val controller = launch()
+        pick(controller.get(), documentUri)
+        leave(controller)
+
+        assertEquals(listOf(documentUri), heldUris())
+    }
+
+    @Test
+    fun pickedFilesSurviveRecreation() {
+        val controller = launch()
+        pick(controller.get(), otherUri)
+
+        controller.recreate()
+        idle()
+        pick(controller.get(), documentUri)
+
+        assertEquals(listOf(documentUri), heldUris())
+    }
+
+    private fun heldUris(): List<Uri> =
+        context.contentResolver.persistedUriPermissions.map { it.uri }.sorted()
+
+    private fun leave(controller: ActivityController<SingleDocumentRepoActivity>) {
+        controller.get().finish()
+        controller.pause().stop().destroy()
     }
 
     private fun setupRepo(uri: Uri): Repo {
@@ -95,9 +179,12 @@ class SingleDocumentRepoActivityTest {
         idle()
     }
 
-    private fun save(activity: Activity) {
-        activity.findViewById<View>(R.id.fab).performClick()
+    /** Saves, then lets the activity finish as it asked to. */
+    private fun save(controller: ActivityController<SingleDocumentRepoActivity>) {
+        controller.get().findViewById<View>(R.id.fab).performClick()
         idle()
+        assertTrue(controller.get().isFinishing)
+        controller.pause().stop().destroy()
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
