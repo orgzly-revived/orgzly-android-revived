@@ -175,6 +175,7 @@ class SingleDocumentRepoActivityTest {
         activity.findViewById<View>(R.id.activity_repo_single_document_browse_button).performClick()
         val picker = shadowOf(activity).nextStartedActivityForResult
         assertEquals(Intent.ACTION_OPEN_DOCUMENT, picker.intent.action)
+        assertTrue(picker.intent.hasCategory(Intent.CATEGORY_OPENABLE))
         shadowOf(activity).receiveResult(picker.intent, Activity.RESULT_OK, Intent().setData(uri))
         idle()
     }

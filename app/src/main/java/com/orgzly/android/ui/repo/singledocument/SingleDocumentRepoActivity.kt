@@ -1,6 +1,7 @@
 package com.orgzly.android.ui.repo.singledocument
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -105,7 +106,7 @@ class SingleDocumentRepoActivity : CommonActivity() {
     }
 
     private val openDocument =
-        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        registerForActivityResult(OpenOpenableDocument()) { uri ->
             if (uri != null) {
                 pick(uri)
             }
@@ -189,6 +190,12 @@ class SingleDocumentRepoActivity : CommonActivity() {
         }
 
         viewModel.saveRepo(RepoType.SINGLE_DOCUMENT, uri.toString())
+    }
+
+    /** Offers only files that can be opened as a stream, which virtual files cannot. */
+    private class OpenOpenableDocument : ActivityResultContracts.OpenDocument() {
+        override fun createIntent(context: Context, input: Array<String>): Intent =
+            super.createIntent(context, input).addCategory(Intent.CATEGORY_OPENABLE)
     }
 
     companion object {
