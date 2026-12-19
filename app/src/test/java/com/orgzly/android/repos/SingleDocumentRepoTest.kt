@@ -36,6 +36,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
@@ -204,8 +205,20 @@ class SingleDocumentRepoTest {
 
         val e = assertThrows(IOException::class.java) { repo.storeBook(local, "todo.org") }
 
-        assertTrue(e.message!!.contains("does not support overwriting"))
+        assertTrue(e.message, e.message!!.contains("Could not open todo.org for overwriting"))
         assertEquals("* Remote note\n", documentFile.readText())
+    }
+
+    @Test
+    fun storeFallsBackToRwtWhenTheProviderRejectsWt() {
+        val repo = repoInstance(setupRepo())
+        FakeDocumentProvider.rejectsWt = true
+        documentFile.writeText("* A much longer remote note than the local one\n")
+        val local = File.createTempFile("local", ".org").apply { writeText("* New\n") }
+
+        repo.storeBook(local, "todo.org")
+
+        assertEquals("* New\n", documentFile.readText())
     }
 
     @Test
@@ -355,6 +368,10 @@ class SingleDocumentRepoTest {
             if (mode.contains('t') && !supportsTruncate) {
                 throw IllegalArgumentException("Unsupported mode: $mode")
             }
+            // As Google Drive did
+            if (mode == "wt" && rejectsWt) {
+                throw FileNotFoundException("Unsupported mode: $mode")
+            }
             val stale = staleReadContent
             if (mode == "r" && stale != null) {
                 val copy = File.createTempFile("stale", ".org").apply { writeText(stale) }
@@ -379,6 +396,7 @@ class SingleDocumentRepoTest {
             var displayName: String? = null
             var lastModified: Long = 0
             var supportsTruncate = true
+            var rejectsWt = false
             var staleReadContent: String? = null
 
             fun reset(file: File, displayName: String) {
@@ -386,6 +404,7 @@ class SingleDocumentRepoTest {
                 this.displayName = displayName
                 lastModified = 1_700_000_000_000
                 supportsTruncate = true
+                rejectsWt = false
                 staleReadContent = null
             }
         }

@@ -9,6 +9,7 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.security.MessageDigest
 
 /**
@@ -56,9 +57,7 @@ class SingleDocumentRepo(repoWithProps: RepoWithProps, private val context: Cont
 
     /**
      * Overwrites the document in place, then reads it back and fails unless the provider
-     * returns exactly what was written. Opening with "wt" truncates; plain "w" is never
-     * used, because some providers do not truncate with it and would leave the end of the
-     * previous, longer content behind.
+     * returns exactly what was written.
      */
     override fun storeBook(file: File, repoRelativePath: String): VersionedRook {
         if (!file.exists()) {
@@ -69,15 +68,7 @@ class SingleDocumentRepo(repoWithProps: RepoWithProps, private val context: Cont
 
         checkPermissions()
 
-        val out = try {
-            context.contentResolver.openOutputStream(repoUri, "wt")
-        } catch (e: IllegalArgumentException) {
-            throw IOException("The storage provider does not support overwriting $fileName", e)
-        } catch (e: UnsupportedOperationException) {
-            throw IOException("The storage provider does not support overwriting $fileName", e)
-        } ?: throw IOException("Failed opening $repoUri for writing")
-
-        out.use { it.write(content) }
+        openForOverwriting(fileName).use { it.write(content) }
 
         val written = readDocument()
         if (!written.contentEquals(content)) {
@@ -97,6 +88,28 @@ class SingleDocumentRepo(repoWithProps: RepoWithProps, private val context: Cont
     }
 
     override fun toString(): String = repoUri.toString()
+
+    /**
+     * Opens the document truncated. Plain "w" is never used, because some providers do not
+     * truncate with it and would leave the end of the previous, longer content behind.
+     * Some providers reject "wt" but accept "rwt", which truncates too.
+     */
+    private fun openForOverwriting(fileName: String): OutputStream {
+        var rejection: Exception? = null
+        for (mode in arrayOf("wt", "rwt")) {
+            try {
+                return context.contentResolver.openOutputStream(repoUri, mode)
+                    ?: throw IOException("Failed opening $repoUri for writing")
+            } catch (e: Exception) {
+                // How a provider rejects a mode depends on the provider
+                if (e !is FileNotFoundException && e !is IllegalArgumentException && e !is UnsupportedOperationException) {
+                    throw e
+                }
+                rejection = e
+            }
+        }
+        throw IOException("Could not open $fileName for overwriting: ${rejection?.message}", rejection)
+    }
 
     /**
      * @return the file name, which is [repoRelativePath]
