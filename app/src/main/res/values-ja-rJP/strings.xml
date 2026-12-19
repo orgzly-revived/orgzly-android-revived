@@ -30,20 +30,20 @@
     <string name="export">エクスポート</string>
     <string name="overwrite">上書き</string>
     <string name="imported">インポート済み</string>
-    <string name="created">作成済み</string>
+    <string name="created">作成</string>
     <string name="states">状態</string>
     <string name="note">メモ</string>
     <string name="property">プロパティ</string>
     <string name="import_as">… としてインポート</string>
     <string name="new_notebook">新しいメモ帳</string>
     <string name="new_folder">フォルダを作成</string>
-    <string name="scheduled">予定にする</string>
+    <string name="scheduled">予定</string>
     <string name="agenda">アジェンダ</string>
     <string name="state">状態</string>
     <string name="priority">優先度</string>
     <string name="open">開く</string>
     <string name="widget">ウィジェット</string>
-    <string name="event">予定</string>
+    <string name="event">できごと</string>
     <plurals name="notes_cut">
         <item quantity="other"><b>%d</b> メモをカットします</item>
     </plurals>
