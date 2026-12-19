@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
+import com.orgzly.R
 import com.orgzly.android.BookName
 import java.io.File
 import java.io.FileNotFoundException
@@ -72,7 +73,7 @@ class SingleDocumentRepo(repoWithProps: RepoWithProps, private val context: Cont
 
         val written = readDocument()
         if (!written.contentEquals(content)) {
-            throw IOException("$fileName was saved, but reading it back returned different content")
+            throw IOException(context.getString(R.string.single_document_read_back_differs, fileName))
         }
 
         // The provider may not have updated the modification time yet
@@ -80,11 +81,11 @@ class SingleDocumentRepo(repoWithProps: RepoWithProps, private val context: Cont
     }
 
     override fun renameBook(oldFullUri: Uri, newName: String): VersionedRook {
-        throw IOException("A single-file repository does not support renaming its notebook")
+        throw IOException(context.getString(R.string.single_document_cannot_rename))
     }
 
     override fun delete(uri: Uri) {
-        throw IOException("A single-file repository does not delete its file")
+        throw IOException(context.getString(R.string.single_document_cannot_delete))
     }
 
     override fun toString(): String = repoUri.toString()
@@ -108,7 +109,7 @@ class SingleDocumentRepo(repoWithProps: RepoWithProps, private val context: Cont
                 rejection = e
             }
         }
-        throw IOException("Could not open $fileName for overwriting: ${rejection?.message}", rejection)
+        throw IOException(context.getString(R.string.single_document_cannot_overwrite, fileName, rejection?.message), rejection)
     }
 
     /**
@@ -118,7 +119,7 @@ class SingleDocumentRepo(repoWithProps: RepoWithProps, private val context: Cont
     fun ensureHolds(repoRelativePath: String): String {
         val fileName = fileName(context, repoUri)
         if (repoRelativePath != fileName) {
-            throw IOException("This repository only holds $fileName, not $repoRelativePath")
+            throw IOException(context.getString(R.string.single_document_holds_only, fileName, repoRelativePath))
         }
         return fileName
     }
@@ -135,7 +136,7 @@ class SingleDocumentRepo(repoWithProps: RepoWithProps, private val context: Cont
             it.uri == repoUri && it.isReadPermission && it.isWritePermission
         }
         if (!granted) {
-            throw IOException("Access to the file was lost. Pick the file again in the repository settings.")
+            throw IOException(context.getString(R.string.single_document_access_lost))
         }
     }
 
@@ -160,9 +161,9 @@ class SingleDocumentRepo(repoWithProps: RepoWithProps, private val context: Cont
         @JvmStatic
         fun fileName(context: Context, documentUri: Uri): String {
             val name = DocumentFile.fromSingleUri(context, documentUri)?.name
-                ?: throw IOException("Could not read the name of $documentUri")
+                ?: throw IOException(context.getString(R.string.single_document_unreadable_name))
             if (!BookName.isSupportedFormatFileName(name)) {
-                throw IOException("$name is not an Org file")
+                throw IOException(context.getString(R.string.single_document_not_org_file, name))
             }
             return name
         }
