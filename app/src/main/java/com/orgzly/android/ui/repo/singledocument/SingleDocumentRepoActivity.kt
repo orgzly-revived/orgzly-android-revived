@@ -28,6 +28,9 @@ class SingleDocumentRepoActivity : CommonActivity() {
 
     private var documentUri: Uri? = null
 
+    /** The document of the repository being edited. */
+    private var savedUri: Uri? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         App.appComponent.inject(this)
 
@@ -47,14 +50,16 @@ class SingleDocumentRepoActivity : CommonActivity() {
 
         viewModel = ViewModelProvider(this, factory).get(RepoViewModel::class.java)
 
+        if (viewModel.repoId != 0L) { // Editing existing
+            savedUri = viewModel.loadRepoProperties()?.let { Uri.parse(it.repo.url) }
+        }
+
         val restored = savedInstanceState?.getString(STATE_DOCUMENT_URI)
 
         if (restored != null) {
             showDocument(Uri.parse(restored))
-        } else if (viewModel.repoId != 0L) { // Editing existing
-            viewModel.loadRepoProperties()?.let { repoWithProps ->
-                showDocument(Uri.parse(repoWithProps.repo.url))
-            }
+        } else {
+            savedUri?.let { showDocument(it) }
         }
 
         viewModel.finishEvent.observeSingle(this, Observer {
@@ -126,6 +131,15 @@ class SingleDocumentRepoActivity : CommonActivity() {
 
         if (uri == null) {
             showSnackbar(getString(R.string.single_document_no_file_selected))
+            return
+        }
+
+        if (uri == savedUri) {
+            /*
+             * Picking the same file again only renews the permission. Saving would replace
+             * the repository, and its notebooks would lose their links.
+             */
+            finish()
             return
         }
 
