@@ -19,7 +19,10 @@ import com.orgzly.android.data.DbRepoBookRepository
 import com.orgzly.android.db.OrgzlyDatabase
 import com.orgzly.android.db.entity.Repo
 import com.orgzly.android.prefs.AppPreferences
+import com.orgzly.android.db.entity.BookAction
+import com.orgzly.android.sync.BookNamesake
 import com.orgzly.android.sync.BookSyncStatus
+import com.orgzly.android.sync.SyncUtils
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -80,6 +83,20 @@ class SingleDocumentRepoTest {
     }
 
     private fun setupRepo(): Repo = testUtils.setupRepo(RepoType.SINGLE_DOCUMENT, documentUri.toString())
+
+    /** Syncs like the sync worker, which records a failure per notebook and goes on. */
+    private fun syncEachNotebook(): Map<String, BookNamesake> {
+        val namesakes = SyncUtils.groupAllNotebooksByName(dataRepository)
+        for (namesake in namesakes.values) {
+            val action = try {
+                SyncUtils.syncNamesake(dataRepository, namesake)
+            } catch (e: Exception) {
+                BookAction.forNow(BookAction.Type.ERROR, e.message.orEmpty())
+            }
+            dataRepository.setBookLastActionAndSyncStatus(namesake.book.book.id, action, namesake.status.toString())
+        }
+        return namesakes
+    }
 
     private fun repoInstance(repo: Repo): SyncRepo = testUtils.repoInstance(RepoType.SINGLE_DOCUMENT, repo.url, repo.id)
 
@@ -236,6 +253,29 @@ class SingleDocumentRepoTest {
             "content://com.android.externalstorage.documents/tree/primary%3AOrg/document/primary%3AOrg%2Fsub%2Ftodo.org")
 
         assertEquals("sub/todo.org", BookName.getRepoRelativePath(treeUri, fileUri))
+    }
+
+    @Test
+    fun otherNotebooksAreNotLinkedToTheRepository() {
+        setupRepo()
+        testUtils.setupBook("other", "* Local note\n")
+
+        syncEachNotebook()
+        val namesakes = syncEachNotebook()
+
+        assertNull(dataRepository.getBookView("other")!!.linkRepo)
+        assertEquals(BookSyncStatus.BOOK_WITH_PREVIOUS_ERROR_AND_NO_LINK, namesakes["other"]?.status)
+        assertEquals(BookSyncStatus.NO_CHANGE, namesakes["todo"]?.status)
+        assertEquals("* Remote note\n", documentFile.readText())
+    }
+
+    @Test
+    fun otherNotebookCannotBeLinkedByHand() {
+        val repo = setupRepo()
+        val book = testUtils.setupBook("other", "* Local note\n")
+
+        assertThrows(IOException::class.java) { dataRepository.setLink(book.book.id, repo) }
+        assertNull(dataRepository.getBookView("other")!!.linkRepo)
     }
 
     @Test

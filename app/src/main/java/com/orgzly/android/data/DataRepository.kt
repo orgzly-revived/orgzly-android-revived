@@ -539,6 +539,13 @@ class DataRepository @Inject constructor(
             RepoUtils.ensurePathIsNotIgnored(syncRepo, repoRelativePath)
         }
 
+        if (repo.type == RepoType.SINGLE_DOCUMENT) {
+            // Ensure that the notebook is the one file this repo holds
+            val syncRepo = getRepoInstance(repo.id, repo.type, repo.url) as SingleDocumentRepo
+            val bookName = getBook(bookId)!!.name
+            syncRepo.ensureHolds(BookName.repoRelativePath(bookName, BookFormat.ORG))
+        }
+
         db.bookLink().upsert(bookId, repoId)
     }
 

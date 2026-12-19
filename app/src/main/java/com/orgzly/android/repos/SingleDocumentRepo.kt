@@ -43,7 +43,7 @@ class SingleDocumentRepo(repoWithProps: RepoWithProps, private val context: Cont
     }
 
     override fun retrieveBook(repoRelativePath: String, destination: File): VersionedRook {
-        val fileName = requireOwnFile(repoRelativePath)
+        val fileName = ensureHolds(repoRelativePath)
         val content = readDocument()
         destination.writeBytes(content)
         return versionedRook(fileName, content)
@@ -64,7 +64,7 @@ class SingleDocumentRepo(repoWithProps: RepoWithProps, private val context: Cont
         if (!file.exists()) {
             throw FileNotFoundException("File $file does not exist")
         }
-        val fileName = requireOwnFile(repoRelativePath)
+        val fileName = ensureHolds(repoRelativePath)
         val content = file.readBytes()
 
         checkPermissions()
@@ -97,7 +97,11 @@ class SingleDocumentRepo(repoWithProps: RepoWithProps, private val context: Cont
 
     override fun toString(): String = repoUri.toString()
 
-    private fun requireOwnFile(repoRelativePath: String): String {
+    /**
+     * @return the file name, which is [repoRelativePath]
+     * @throws IOException if [repoRelativePath] is not the file this repository holds
+     */
+    fun ensureHolds(repoRelativePath: String): String {
         val fileName = fileName(context, repoUri)
         if (repoRelativePath != fileName) {
             throw IOException("This repository only holds $fileName, not $repoRelativePath")
