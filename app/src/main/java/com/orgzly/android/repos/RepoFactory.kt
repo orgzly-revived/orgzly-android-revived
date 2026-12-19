@@ -30,7 +30,7 @@ class RepoFactory @Inject constructor(
                 context
             )
 
-            type == RepoType.SINGLE_DOCUMENT.id ->
+            type == RepoType.SINGLE_DOCUMENT.id && AppPreferences.singleDocumentIsEnabled(context) ->
                 SingleDocumentRepo(repoWithProps, context)
 
             type == RepoType.WEBDAV.id ->

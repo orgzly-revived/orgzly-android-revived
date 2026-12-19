@@ -18,6 +18,7 @@ import com.orgzly.android.data.DataRepositoryShims
 import com.orgzly.android.data.DbRepoBookRepository
 import com.orgzly.android.db.OrgzlyDatabase
 import com.orgzly.android.db.entity.Repo
+import com.orgzly.android.prefs.AppPreferences
 import com.orgzly.android.sync.BookSyncStatus
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -60,6 +61,8 @@ class SingleDocumentRepoTest {
             LocalStorage(context), DataRepositoryShims.forTest(database)
         )
         testUtils = TestUtils(dataRepository, dbRepoBookRepository)
+
+        AppPreferences.singleDocumentIsEnabled(context, true)
 
         documentFile = File.createTempFile("single-document", ".org")
         documentFile.writeText("* Remote note\n")
@@ -233,6 +236,14 @@ class SingleDocumentRepoTest {
             "content://com.android.externalstorage.documents/tree/primary%3AOrg/document/primary%3AOrg%2Fsub%2Ftodo.org")
 
         assertEquals("sub/todo.org", BookName.getRepoRelativePath(treeUri, fileUri))
+    }
+
+    @Test
+    fun repositoryTypeIsRefusedWhileDisabled() {
+        val repo = setupRepo()
+        AppPreferences.singleDocumentIsEnabled(context, false)
+
+        assertThrows(IllegalArgumentException::class.java) { repoInstance(repo) }
     }
 
     @Test

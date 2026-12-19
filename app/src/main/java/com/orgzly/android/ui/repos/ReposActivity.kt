@@ -114,6 +114,10 @@ class ReposActivity : CommonActivity(), AdapterView.OnItemClickListener, Activit
                     if (!AppPreferences.gitIsEnabled(App.getAppContext())) {
                         newRepos.removeItem(R.id.repos_options_menu_item_new_git)
                     }
+
+                    if (!AppPreferences.singleDocumentIsEnabled(App.getAppContext())) {
+                        newRepos.removeItem(R.id.repos_options_menu_item_new_single_document)
+                    }
                 }
             } else {
                 menu.clear()
@@ -185,8 +189,14 @@ class ReposActivity : CommonActivity(), AdapterView.OnItemClickListener, Activit
             startRepoActivity(R.id.repos_options_menu_item_new_directory)
         }
 
-        binding.activityReposSingleDocument.setOnClickListener {
-            startRepoActivity(R.id.repos_options_menu_item_new_single_document)
+        binding.activityReposSingleDocument.let { button ->
+            if (AppPreferences.singleDocumentIsEnabled(this)) {
+                button.setOnClickListener {
+                    startRepoActivity(R.id.repos_options_menu_item_new_single_document)
+                }
+            } else {
+                button.visibility = View.GONE
+            }
         }
     }
 
