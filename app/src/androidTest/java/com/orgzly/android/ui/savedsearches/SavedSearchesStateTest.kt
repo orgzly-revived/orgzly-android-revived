@@ -1,7 +1,6 @@
 package com.orgzly.android.ui.savedsearches
 
 import android.content.pm.ActivityInfo
-import android.content.res.Configuration
 import android.os.SystemClock
 import android.view.View
 import android.widget.ViewFlipper
@@ -21,23 +20,18 @@ import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import com.orgzly.R
 import com.orgzly.android.OrgzlyTest
-import com.orgzly.android.RetryTestRule
 import com.orgzly.android.db.entity.SavedSearch
 import com.orgzly.android.espresso.util.EspressoUtils.onSavedSearch
+import com.orgzly.android.espresso.util.setOrientationAndWait
 import com.orgzly.android.ui.main.MainActivity
 import com.orgzly.android.usecase.UseCaseRunner
 import org.hamcrest.Matcher
 import org.junit.After
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
 
 class SavedSearchesStateTest : OrgzlyTest() {
     private lateinit var scenario: ActivityScenario<MainActivity>
-
-    @Rule
-    @JvmField
-    val mRetryTestRule = RetryTestRule()
 
     @Before
     override fun setUp() {
@@ -84,23 +78,9 @@ class SavedSearchesStateTest : OrgzlyTest() {
     @Test
     fun listStaysCurrentAfterRotation() {
         var originalOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        scenario.onActivity {
-            originalOrientation = it.requestedOrientation
-            it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-        }
+        scenario.onActivity { originalOrientation = it.requestedOrientation }
         try {
-            onView(isRoot()).perform(object : ViewAction {
-                override fun getConstraints(): Matcher<View> = isRoot()
-                override fun getDescription() = "Wait for landscape orientation"
-                override fun perform(uiController: UiController, view: View) {
-                    val deadline = SystemClock.uptimeMillis() + 5000
-                    while (SystemClock.uptimeMillis() < deadline) {
-                        if (view.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) return
-                        uiController.loopMainThreadForAtLeast(50)
-                    }
-                    throw AssertionError("Activity did not rotate to landscape")
-                }
-            })
+            scenario.setOrientationAndWait(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)
             awaitSearches("First", "Second")
             dataRepository.createSavedSearch(SavedSearch(0, "After rotation", "i.next", 0))
             awaitSearches("First", "Second", "After rotation")

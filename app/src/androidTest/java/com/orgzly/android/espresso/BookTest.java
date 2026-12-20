@@ -20,6 +20,7 @@ import static com.orgzly.android.espresso.util.EspressoUtils.onActionItemClick;
 import static com.orgzly.android.espresso.util.EspressoUtils.onNoteInBook;
 import static com.orgzly.android.espresso.util.EspressoUtils.replaceTextCloseKeyboard;
 import static com.orgzly.android.espresso.util.EspressoUtils.scroll;
+import static com.orgzly.android.espresso.util.OrientationKt.setOrientationAndWait;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.equalTo;
@@ -210,15 +211,10 @@ public class BookTest extends OrgzlyTest {
 
     @Test
     public void testScrollPositionKeptOnRotation() {
-        scenario.onActivity(activity ->
-                activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE));
-
-        SystemClock.sleep(500);
+        setOrientationAndWait(scenario, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
         onNoteInBook(40).check(matches(isDisplayed())); // Scroll to note
 
-        scenario.onActivity(activity ->
-                activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT));
-
+        setOrientationAndWait(scenario, ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         onView(withText("Note #40.")).check(matches(isDisplayed()));
     }
 
