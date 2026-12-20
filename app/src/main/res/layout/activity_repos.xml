@@ -62,6 +62,12 @@
                     app:icon="@drawable/ic_folder_open"
                     android:text="@string/directory" />
 
+                <Button
+                    android:id="@+id/activity_repos_single_document"
+                    style="@style/Button.ReposRepo"
+                    app:icon="@drawable/ic_insert_drive_file"
+                    android:text="@string/single_document" />
+
             </LinearLayout>
 
         </ScrollView>

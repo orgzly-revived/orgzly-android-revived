@@ -1,9 +1,12 @@
 package com.orgzly.android.db.dao
 
 import androidx.lifecycle.LiveData
+import androidx.room.ColumnInfo
 import androidx.room.Dao
+import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import com.orgzly.android.db.OrgzlyDatabase
 import com.orgzly.android.db.entity.Note
 import com.orgzly.android.db.entity.NotePosition
@@ -304,11 +307,17 @@ abstract class NoteDao : BaseDao<Note> {
     @Query("UPDATE notes SET folded_under_id = :foldedUnder WHERE id IN (:ids) AND folded_under_id = 0")
     abstract fun foldUnfolded(ids: Set<Long>, foldedUnder: Long)
 
-    @Query("UPDATE notes SET folded_under_id = :parentId WHERE id = :noteId")
-    abstract fun setFoldedUnder(noteId: Long, parentId: Long)
+    @Insert
+    abstract fun insertImportedNotes(notes: List<Note>): LongArray
 
-    @Query("UPDATE notes SET parent_id = :parentId WHERE id = :noteId")
-    abstract fun updateParentForNote(noteId: Long, parentId: Long)
+    data class ImportedParent(
+        val id: Long,
+        @ColumnInfo(name = "parent_id") val parentId: Long,
+        @ColumnInfo(name = "folded_under_id") val foldedUnderId: Long,
+    )
+
+    @Update(entity = Note::class)
+    abstract fun updateImportedParents(parents: List<ImportedParent>)
 
     @Query("""
         UPDATE notes
@@ -334,7 +343,8 @@ abstract class NoteDao : BaseDao<Note> {
     abstract fun updateStateAndRemoveClosedTime(ids: Set<Long>, state: String?): Int
 
     @Query("""
-        SELECT notes.id as noteId, state, title, content, st.string AS scheduled, dt.string AS deadline
+        SELECT notes.id as noteId, notes.book_id AS bookId, state, title, content,
+               st.string AS scheduled, dt.string AS deadline, ct.string AS closed
 
         FROM notes
 
@@ -343,6 +353,9 @@ abstract class NoteDao : BaseDao<Note> {
 
         LEFT JOIN org_ranges dr ON (dr.id = notes.deadline_range_id)
         LEFT JOIN org_timestamps dt ON (dt.id = dr.start_timestamp_id)
+
+        LEFT JOIN org_ranges cr ON (cr.id = notes.closed_range_id)
+        LEFT JOIN org_timestamps ct ON (ct.id = cr.start_timestamp_id)
 
         WHERE notes.id IN (:ids) AND COALESCE(state, "") != COALESCE(:state, "")
     """)
@@ -434,9 +447,11 @@ abstract class NoteDao : BaseDao<Note> {
 
     data class NoteForStateUpdate(
             val noteId: Long,
+            val bookId: Long,
             val state: String?,
             val title: String,
             val content: String?,
             val scheduled: String?,
-            val deadline: String?)
+            val deadline: String?,
+            val closed: String?)
 }

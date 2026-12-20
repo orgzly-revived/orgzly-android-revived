@@ -1,6 +1,5 @@
 package com.orgzly.android.data
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.res.Resources
@@ -60,6 +59,7 @@ import com.orgzly.org.utils.StateChangeLogic
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.orgzly.android.calendar.CalendarWorker
+import kotlinx.coroutines.flow.Flow
 import java.io.*
 import java.util.*
 import java.util.concurrent.Callable
@@ -73,7 +73,8 @@ class DataRepository @Inject constructor(
         private val db: OrgzlyDatabase,
         private val repoFactory: RepoFactory,
         private val resources: Resources,
-        private val localStorage: LocalStorage) {
+        private val localStorage: LocalStorage,
+        private val shims: DataRepositoryShims) {
 
     private fun triggerCalendarSync() {
         val calendarRequest = OneTimeWorkRequestBuilder<CalendarWorker>().build()
@@ -536,6 +537,13 @@ class DataRepository @Inject constructor(
             val bookName = getBook(bookId)!!.name
             val repoRelativePath = BookName.repoRelativePath(bookName, BookFormat.ORG)
             RepoUtils.ensurePathIsNotIgnored(syncRepo, repoRelativePath)
+        }
+
+        if (repo.type == RepoType.SINGLE_DOCUMENT) {
+            // Ensure that the notebook is the one file this repo holds
+            val syncRepo = getRepoInstance(repo.id, repo.type, repo.url) as SingleDocumentRepo
+            val bookName = getBook(bookId)!!.name
+            syncRepo.ensureHolds(BookName.repoRelativePath(bookName, BookFormat.ORG))
         }
 
         db.bookLink().upsert(bookId, repoId)
@@ -1123,21 +1131,32 @@ class DataRepository @Inject constructor(
                 var updated = 0
 
                 val doneKeywords = AppPreferences.doneKeywordsSet(context)
+                val appLogDone = LogDonePolicy.fromPreferences(context)
+                // A null preface is a cacheable answer, which getOrPut cannot represent.
+                val prefaces = HashMap<Long, String?>()
 
                 db.note().getNoteForStateChange(noteIds, state).forEach { note ->
+                    if (!prefaces.containsKey(note.bookId)) {
+                        prefaces[note.bookId] = db.book().get(note.bookId)?.preface
+                    }
+                    val logDone = LogDonePolicy.resolve(
+                        db.noteProperty().getInherited(note.noteId, LogDonePolicy.LOGGING),
+                        prefaces[note.bookId],
+                        appLogDone)
 
                     var title = note.title
                     var content = note.content
 
                     val eventsInNote = EventsInNote(title, content)
 
-                    val scl = StateChangeLogic(doneKeywords)
+                    val scl = StateChangeLogic(doneKeywords, logDone)
 
                     scl.setState(
                             state,
                             note.state,
                             OrgRange.parseOrNull(note.scheduled),
                             OrgRange.parseOrNull(note.deadline),
+                            OrgRange.parseOrNull(note.closed),
                             eventsInNote.timestamps.map { OrgRange(it) })
 
                     if (scl.isShifted) {
@@ -1203,14 +1222,14 @@ class DataRepository @Inject constructor(
         }
     }
 
-    fun selectNotesFromQueryLiveData(queryString: String): LiveData<List<NoteView>> {
+    fun selectNotesFromQueryFlow(queryString: String): Flow<List<NoteView>> {
         val parser = InternalQueryParser()
 
         val query = parser.parse(queryString)
 
         val sqlQuery = buildSqlQuery(query)
 
-        return db.noteView().runQueryLiveData(sqlQuery)
+        return db.noteView().runQueryFlow(sqlQuery)
     }
 
     fun selectNotesFromQuery(query: Query): List<NoteView> {
@@ -1364,6 +1383,14 @@ class DataRepository @Inject constructor(
         return db.noteProperty().get(noteId)
     }
 
+    fun getInheritedProperty(noteId: Long, name: String): String? {
+        return db.noteProperty().getInherited(noteId, name)
+    }
+
+    fun getAncestorProperty(noteId: Long, name: String): String? {
+        return db.noteProperty().getInheritedFromAncestors(noteId, name)
+    }
+
     fun getNotePropertyNames(): List<String> {
         return (PropertyUtils.DEFAULT_PROPERTIES + db.noteProperty().allDistinctNames())
             .map { it.trim('+') } // Drop "+" property modifiers
@@ -1414,8 +1441,12 @@ class DataRepository @Inject constructor(
             val propName = AppPreferences.createdAtProperty(context)
             val propValue = OrgDateTime(createdAt, false).toString()
 
+            // Do not overwrite the property if the note already carries it (a capture template
+            // can set it). put() would also append a second entry with the same name.
             val properties = notePayload.properties.apply {
-                put(propName, propValue)
+                if (!containsKey(propName)) {
+                    set(propName, propValue)
+                }
             }
 
             notePayload.copy(properties = properties)
@@ -1708,31 +1739,27 @@ class DataRepository @Inject constructor(
         insertNoteEvents(noteId, title, content, properties)
     }
 
-    /**
-     * Events may come from the note's title, content or properties
-     */
     private fun insertNoteEvents(noteId: Long, title: String, content: String?, properties: OrgProperties?) {
-        if (title.isNotEmpty()) {
-            parseAndInsertEvents(noteId, title)
-        }
+        insertNoteEvents(noteId, eventRangeIds(title, content, properties))
+    }
 
-        if (!content.isNullOrEmpty()) {
-            parseAndInsertEvents(noteId, content)
-        }
-
-        if (properties != null && !properties.isEmpty) {
-            for (property: OrgProperty in properties.all) {
-                parseAndInsertEvents(noteId, property.value)
-            }
+    private fun insertNoteEvents(noteId: Long, rangeIds: List<Long>) {
+        for (rangeId in rangeIds) {
+            db.noteEvent().replace(NoteEvent(noteId, rangeId))
         }
     }
 
-    private fun parseAndInsertEvents(noteId: Long, str: String) {
-        OrgActiveTimestamps.parse(str).forEach { range ->
-            getOrgRangeId(range)?.let { orgRangeId ->
-                db.noteEvent().replace(NoteEvent(noteId, orgRangeId))
+    /** Events may come from the note's title, content or properties. */
+    private fun eventRangeIds(title: String, content: String?, properties: OrgProperties?): List<Long> = buildList {
+        fun collect(text: String) {
+            OrgActiveTimestamps.parse(text).forEach { range ->
+                getOrgRangeId(range)?.let { add(it) }
             }
         }
+
+        if (title.isNotEmpty()) collect(title)
+        if (!content.isNullOrEmpty()) collect(content)
+        properties?.all?.forEach { collect(it.value) }
     }
 
     /**
@@ -1854,16 +1881,7 @@ class DataRepository @Inject constructor(
         // Delete all notes from this book
         db.note().deleteByBookId(bookId)
 
-        /*
-         * Maps node's lft to database id.
-         * Used to update parent id and insert ancestors.
-         * Not using SparseArray as speed is preferred over memory here.
-         */
-        @SuppressLint("UseSparseArrays") val lft2id = HashMap<Long, Long>()
-
-        /* Set of ids for which parent is already set. */
-        val notesWithParentSet = HashSet<Long>()
-
+        val writer = NotebookImportWriter(db)
 
         val useCreatedAtProperty = AppPreferences.createdAt(context)
         val createdAtProperty = AppPreferences.createdAtProperty(context)
@@ -1921,42 +1939,19 @@ class DataRepository @Inject constructor(
                                     position = position
                             )
 
-                            val noteId = db.note().insert(note)
-
-                            insertNoteProperties(noteId, node.head.properties)
-                            insertNoteEvents(noteId, note.title, note.content, node.head.properties)
-
-                            /*
-                             * Update notes' parent IDs and insert ancestors.
-                             * Going through all descendants - nodes between lft and rgt.
-                             *
-                             *  lft:  1    2    3    4    5   6
-                             *            L2   l1   r2   R2
-                             */
-                            lft2id[node.lft] = noteId
-                            for (index in node.lft + 1 until node.rgt) {
-                                val descendantId = lft2id[index]
-                                if (descendantId != null) {
-                                    if (!notesWithParentSet.contains(descendantId)) {
-                                        db.note().updateParentForNote(descendantId, noteId)
-
-                                        if (startFolded && position.level > 0) {
-                                            db.note().setFoldedUnder(descendantId, noteId)
-                                        }
-
-                                        notesWithParentSet.add(descendantId)
-                                    }
-
-                                    db.noteAncestor().insert(NoteAncestor(
-                                            noteId = descendantId,
-                                            bookId = bookId,
-                                            ancestorNoteId = noteId))
-                                }
+                            val properties = node.head.properties
+                            // Resolve ranges in parser order, before the next note's planning dates.
+                            val events = eventRangeIds(note.title, note.content, properties)
+                            writer.add(note) { noteId ->
+                                insertNoteProperties(noteId, properties)
+                                insertNoteEvents(noteId, events)
                             }
                         }
 
                         @Throws(IOException::class)
                         override fun onFile(file: OrgFile) {
+                            writer.finish()
+
                             val settings = OrgFileSettings.fromPreface(file.preface)
                             val filetags = Tags.fromList(settings?.filetags)
 
@@ -2184,74 +2179,68 @@ class DataRepository @Inject constructor(
      * Saved search
      */
 
+    @Deprecated("Use SavedSearchRepository.get instead")
     fun getSavedSearch(id: Long): SavedSearch? {
-        return db.savedSearch().get(id)
+        return shims.savedSearches.get(id)
     }
 
+    @Deprecated("Use SavedSearchRepository.getAll instead")
     fun getSavedSearches(): List<SavedSearch> {
-        return db.savedSearch().getAll()
+        return shims.savedSearches.getAll()
     }
 
+    @Deprecated("Use SavedSearchRepository.getLiveData instead")
     fun getSavedSearchesLiveData(): LiveData<List<SavedSearch>> {
-        return db.savedSearch().getLiveData()
+        return shims.savedSearches.getLiveData()
     }
 
     /**
      * Get [SavedSearch] by name (case insensitive).
      */
+    @Deprecated("Use SavedSearchRepository.getByNameIgnoreCase instead")
     fun getSavedSearchesByNameIgnoreCase(name: String): List<SavedSearch> {
-        return db.savedSearch().getAllByNameIgnoreCase(name)
+        return shims.savedSearches.getByNameIgnoreCase(name)
     }
 
+    @Deprecated("Use SavedSearchRepository.create instead")
     fun createSavedSearch(savedSearch: SavedSearch): Long {
-        val nextPosition = db.savedSearch().getNextAvailablePosition()
-        return db.savedSearch().insert(savedSearch.copy(position = nextPosition))
+        return shims.savedSearches.create(savedSearch)
     }
 
+    @Deprecated("Use SavedSearchRepository.update instead")
     fun updateSavedSearch(savedSearch: SavedSearch) {
-        db.savedSearch().update(savedSearch)
+        shims.savedSearches.update(savedSearch)
     }
 
+    @Deprecated("Use SavedSearchRepository.delete instead")
     fun deleteSavedSearches(ids: Set<Long>) {
-        db.savedSearch().delete(ids)
+        shims.savedSearches.delete(ids)
     }
 
+    @Deprecated("Use SavedSearchRepository.moveUp instead")
     fun moveSavedSearchUp(id: Long) {
-        db.savedSearch().get(id)?.let { savedSearch ->
-            db.savedSearch().getFirstAbove(savedSearch.position)?.let {
-                swapSavedSearchPositions(savedSearch, it)
-            }
-        }
+        shims.savedSearches.moveUp(id)
     }
 
+    @Deprecated("Use SavedSearchRepository.moveDown instead")
     fun moveSavedSearchDown(id: Long) {
-        db.savedSearch().get(id)?.let { savedSearch ->
-            db.savedSearch().getFirstBelow(savedSearch.position)?.let {
-                swapSavedSearchPositions(savedSearch, it)
-            }
-        }
+        shims.savedSearches.moveDown(id)
     }
 
-    private fun swapSavedSearchPositions(savedSearch: SavedSearch, other: SavedSearch) {
-        db.runInTransaction {
-            db.savedSearch().update(savedSearch.copy(position = other.position))
-            db.savedSearch().update(other.copy(position = savedSearch.position))
-        }
-    }
-
+    @Deprecated("Use FileSavedSearchStore.exportSearches instead")
     fun exportSavedSearches(uri: Uri?): Int {
-        return FileSavedSearchStore(context, this).exportSearches(uri)
+        return FileSavedSearchStore(context, shims.savedSearches).exportSearches(uri)
     }
 
+    @Deprecated("Use FileSavedSearchStore.importSearches instead")
     fun importSavedSearches(uri: Uri): Int {
-        return FileSavedSearchStore(context, this).importSearches(uri)
+        return FileSavedSearchStore(context, shims.savedSearches).importSearches(uri)
     }
 
 
+    @Deprecated("Use SavedSearchRepository.replaceAll instead")
     fun replaceSavedSearches(savedSearches: List<SavedSearch>): Int {
-        db.savedSearch().deleteAll()
-        db.savedSearch().insert(savedSearches)
-        return savedSearches.size
+        return shims.savedSearches.replaceAll(savedSearches)
     }
 
     /*
@@ -2584,6 +2573,6 @@ class DataRepository @Inject constructor(
     companion object {
         private val TAG = DataRepository::class.java.name
 
-        const val GETTING_STARTED_NOTEBOOK_RESOURCE_ID = R.raw.orgzly_getting_started
+        val GETTING_STARTED_NOTEBOOK_RESOURCE_ID = R.raw.orgzly_getting_started
     }
 }

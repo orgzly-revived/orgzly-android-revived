@@ -1,7 +1,9 @@
 package com.orgzly.android.ui.notes
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import android.widget.PopupWindow
@@ -10,6 +12,7 @@ import androidx.appcompat.app.AlertDialog
 import com.orgzly.BuildConfig
 import com.orgzly.R
 import com.orgzly.android.App
+import com.orgzly.android.NotesOrgExporter
 import com.orgzly.android.data.DataRepository
 import com.orgzly.android.ui.CommonFragment
 import com.orgzly.android.ui.NotePlace
@@ -17,7 +20,9 @@ import com.orgzly.android.ui.SelectableItemAdapter
 import com.orgzly.android.ui.TimeType
 import com.orgzly.android.ui.dialogs.NoteStateDialog
 import com.orgzly.android.ui.dialogs.TimestampDialogFragment
+import com.orgzly.android.ui.showSnackbar
 import com.orgzly.android.ui.util.ActivityUtils
+import com.orgzly.android.ui.capture.CaptureTemplate
 import com.orgzly.android.util.LogUtils
 import com.orgzly.org.datetime.OrgDateTime
 import java.util.TreeSet
@@ -32,9 +37,9 @@ abstract class NotesFragment : CommonFragment(), TimestampDialogFragment.OnDateT
     @Inject
     lateinit var dataRepository: DataRepository
 
-    abstract fun getCurrentListener(): Listener?
-
     abstract fun getAdapter(): SelectableItemAdapter?
+
+    protected abstract val viewModel: NotesViewModel
 
 
     private var notePopup: PopupWindow? = null
@@ -125,14 +130,18 @@ abstract class NotesFragment : CommonFragment(), TimestampDialogFragment.OnDateT
         if (savedInstanceState != null) {
             getAdapter()?.getSelection()?.restoreIds(savedInstanceState)
         }
+
+        viewModel.errorEvent.observeSingle(viewLifecycleOwner) { error ->
+            activity?.showSnackbar((error.cause ?: error).localizedMessage)
+        }
     }
 
-    protected fun openNoteStateDialog(listener: Listener, noteIds: Set<Long>, currentState: String?) {
+    protected fun openNoteStateDialog(noteIds: Set<Long>, currentState: String?) {
         dialog = NoteStateDialog.show(
             requireContext(),
             currentState,
-            { state -> listener.onStateChangeRequest(noteIds, state) },
-            { listener.onStateChangeRequest(noteIds, null) })
+            { state -> viewModel.changeState(noteIds, state) },
+            { viewModel.changeState(noteIds, null) })
     }
 
     protected fun displayTimestampDialog(id: Int, noteIds: Set<Long>) {
@@ -179,9 +188,9 @@ abstract class NotesFragment : CommonFragment(), TimestampDialogFragment.OnDateT
 
     override fun onDateTimeSet(originViewId: Int, noteIds: TreeSet<Long>, time: OrgDateTime?) {
         if (originViewId in scheduledTimeButtonIds()) {
-            getCurrentListener()?.onScheduledTimeUpdateRequest(noteIds, time)
+            viewModel.updateScheduledTime(noteIds, time)
         } else {
-            getCurrentListener()?.onDeadlineTimeUpdateRequest(noteIds, time)
+            viewModel.updateDeadlineTime(noteIds, time)
         }
     }
 
@@ -204,16 +213,45 @@ abstract class NotesFragment : CommonFragment(), TimestampDialogFragment.OnDateT
 
         fun onNoteNewRequest(target: NotePlace)
 
-        fun onStateChangeRequest(noteIds: Set<Long>, state: String?)
+        fun onNoteNewRequestWithTemplate(target: NotePlace, template: CaptureTemplate)
+    }
 
-        fun onStateToggleRequest(noteIds: Set<Long>)
+    enum class SharePart { NOTE, TITLE, CONTENT }
 
-        fun onScheduledTimeUpdateRequest(noteIds: Set<Long>, time: OrgDateTime?)
-        fun onDeadlineTimeUpdateRequest(noteIds: Set<Long>, time: OrgDateTime?)
+    fun shareNoteParts(ids: Set<Long>, part: SharePart) {
+        try {
+            val exporter = NotesOrgExporter(dataRepository)
 
-        fun onClockIn(noteIds: Set<Long>)
-        fun onClockOut(noteIds: Set<Long>)
-        fun onClockCancel(noteIds: Set<Long>)
+            val text = when (part) {
+                SharePart.NOTE -> ids.mapNotNull { id ->
+                    try {
+                        exporter.exportNote(id)
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Failed to export note $id", e)
+                        null
+                    }
+                }.joinToString("")
+
+                SharePart.TITLE -> ids.mapNotNull { id ->
+                    dataRepository.getNoteView(id)?.note?.title?.takeIf { it.isNotBlank() }
+                }.joinToString("\n")
+
+                SharePart.CONTENT -> ids.mapNotNull { id ->
+                    dataRepository.getNoteView(id)?.note?.content?.takeIf { it.isNotBlank() }
+                }.joinToString("\n")
+            }
+
+            if (text.isNotEmpty()) {
+                val shareIntent = Intent().apply {
+                    action = Intent.ACTION_SEND
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, text)
+                }
+                startActivity(Intent.createChooser(shareIntent, getString(R.string.share)))
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to share notes", e)
+        }
     }
 
     companion object {

@@ -27,7 +27,6 @@
     <string name="mark_as_done">Mark as done</string>
     <string name="mark_as_done_with_repeater">Reschedule %s</string>
     <string name="reminder_snooze">Snooze</string>
-    <string name="close">Close</string>
     <string name="import_">Import</string> <!-- Reserved keyword -->
     <string name="export">Export</string>
     <string name="overwrite">Overwrite</string>
@@ -120,7 +119,6 @@
 
     <string name="repos_options_menu_new_repo">New Repository</string>
     <string name="book_name_already_exists">Notebook %s already exists</string>
-    <string name="filter_name_already_exists">Search with the same name already exists</string>
     <string name="failed_creating_directory">Failed creating directory %s</string>
     <string name="version">What\'s new</string>
     <string name="search_hint">Search notes</string>
@@ -136,7 +134,6 @@
 
     <string name="book_does_not_exist_anymore">This notebook does not exist any more.</string>
     <string name="note_does_not_exist_anymore">This note does not exist any more.</string>
-    <string name="search_does_not_exist_anymore">This search does not exist any more.</string>
 
     <string name="repo_dropbox_button_not_linked">Link to Dropbox</string>
     <string name="repo_dropbox_button_linked">Unlink from Dropbox</string>
@@ -175,6 +172,17 @@
     <string name="canceled">Canceled</string>
     <string name="canceling">Canceling…</string>
     <string name="directory">Directory</string>
+    <string name="single_document">Single file</string>
+    <string name="single_document_no_file_selected">Select a file first</string>
+    <string name="single_document_permission_not_granted">The storage provider does not allow keeping access to this file</string>
+    <string name="single_document_access_lost">Access to the file was lost. Open the repository and pick the same file again.</string>
+    <string name="single_document_unreadable_name">Could not read the name of the file</string>
+    <string name="single_document_not_org_file">%s is not an Org file</string>
+    <string name="single_document_holds_only">This repository only holds %1$s, not %2$s</string>
+    <string name="single_document_cannot_overwrite">Could not open %1$s for overwriting: %2$s</string>
+    <string name="single_document_read_back_differs">%s was saved, but reading it back returned different content</string>
+    <string name="single_document_cannot_rename">A notebook in a single-file repository is named after its file and cannot be renamed</string>
+    <string name="single_document_cannot_delete">A single-file repository does not delete its file. Delete the notebook again, leaving its linked file in place.</string>
 
     <string name="fragment_repo_dropbox_directory_desc">Directory inside Dropbox (e.g. “/Documents/Orgzly”)</string>
     <string name="directory_uri">Directory URI</string>
@@ -194,7 +202,7 @@
     <!-- TODO: I don't think we can say more than this for ssh authentication failures, but we probably want to -->
     <string name="git_clone_error_public_external_storage">This path is not supported on Android 11+. Use app storage instead, e.g.: %1$s</string>
     <string name="git_clone_error_invalid_repo">The remote address is not a git repo</string>
-    <string name="git_clone_error_invalid_target_dir">The target directory does not exist</string>
+    <string name="git_clone_error_invalid_target_dir">The target directory could not be created</string>
     <string name="git_clone_error_target_not_empty">The target directory is not empty</string>
     <string name="git_clone_error_uri_not_supported">The remote address is not supported</string>
     <string name="git_sync_error_failed_set_marker_branch">Failed to update marker branch</string>
@@ -347,8 +355,24 @@
     <string name="hour">Hour</string>
     <string name="day">Day</string>
     <string name="week">Week</string>
+    <string name="two_weeks">Two weeks</string>
     <string name="month">Month</string>
     <string name="year">Year</string>
+
+    <string name="calendar">Calendar</string>
+    <string name="calendar_view">Calendar view</string>
+
+    <string name="previous_month">Previous month</string>
+    <string name="next_month">Next month</string>
+
+    <string name="default_agenda_view">Default agenda view</string>
+    <string name="calendar_views">Calendar views</string>
+    <string name="calendar_text_size">Calendar text size</string>
+
+    <string name="calendar_show_book_name">Show notebook name in calendar</string>
+
+    <string name="monday">Monday</string>
+    <string name="sunday">Sunday</string>
 
     <string name="repeater_dialog_title">Repeat</string>
     <string name="repeater_description">After task is marked complete, repeater will shift the time</string>
@@ -399,6 +423,8 @@
     <string name="notebooks_sort_order_name">Name</string>
     <string name="notebooks_sort_order_modification_time">Modification time</string>
 
+    <string name="untitled_note">(Untitled note)</string>
+
     <plurals name="delete_note_or_notes_with_count_question">
         <item quantity="one">Delete note?</item>
         <item quantity="other">Delete <b>%d</b> notes?</item>
@@ -413,6 +439,7 @@
 
     <string name="no_notes_deleted">No notes deleted</string>
 
+    <string name="none">None</string>
     <string name="duplicate_keywords_not_allowed">Keyword %s already used</string>
     <string name="no_states_defined">No states defined</string>
     <string name="book_name_in_search">Notebook name in search results</string>
@@ -466,10 +493,16 @@
 
     <string name="edit_book_preface">Edit preface</string>
     <string name="file_tags">Tags</string>
+    <string name="closed_time">Closed time</string>
+    <string name="closed_time_use_app_setting">Use app setting</string>
+    <string name="closed_time_record">Record closed time</string>
+    <string name="closed_time_do_not_record">Don\'t record closed time</string>
     <string name="book_preface_hint">Text displayed before the first note</string>
 
     <string name="keep_screen_on_title">Enable option to keep the screen on</string>
     <string name="keep_screen_on_summary">Display menu item for toggling the option</string>
+
+    <string name="default_to_advanced_query">Default to advanced query editor</string>
 
     <string name="keep_screen_on">Keep screen on</string>
     <string name="keep_screen_on_desc">Your screen will not turn off until you leave it or disable this option</string>
@@ -581,6 +614,10 @@
     <string name="overwrite_remote_notebook_question">Overwrite remote notebook(s)?</string>
     <string name="drawers_folded_by_default">Drawers folded</string>
     <string name="drawers_folded_by_default_summary">Fold drawers by default</string>
+    <string name="log_done">Record closed time</string>
+    <string name="log_done_summary">Add a CLOSED timestamp when a note is marked as done</string>
+    <string name="save_checkbox_changes_immediately">Save checkbox toggles immediately</string>
+    <string name="save_checkbox_changes_immediately_summary">Persist checkbox changes right away in the note view, instead of waiting for Done</string>
     <string name="log_on_time_shift">Log to drawer on time shift</string>
     <string name="log_on_time_shift_summary">Log time when note with repeater is marked as done</string>
     <string name="set_last_repeat_on_time_shift">Set property on time shift</string>
@@ -613,10 +650,6 @@
     <string name="argument_selected">%s selected</string>
 
     <string name="fixed_width_value">Width (in pixels)</string>
-
-    <string name="under">Under</string>
-    <string name="above">Above</string>
-    <string name="below">Below</string>
 
     <string name="go_to">Go to</string>
 
@@ -676,6 +709,7 @@
 
     <string name="developer_options">Developer options</string>
     <string name="git_repository_type">Git repository type</string>
+    <string name="single_document_repository_type">Single file repository type</string>
     <string name="in_development">In development</string>
 
     <string name="select_notebook">Select notebook</string>
@@ -687,6 +721,9 @@
     <string name="log_major_events">Log major events</string>
     <string name="logs">Logs</string>
     <string name="share">Share</string>
+    <string name="share_note">Share note</string>
+    <string name="share_title">Share title</string>
+    <string name="share_content">Share content</string>
     <string name="refresh_data">Refresh</string>
 
     <string name="clock">Clock</string>
@@ -762,5 +799,77 @@
     <string name="book_names_cannot_contain">Book names cannot contain \'../\'</string>
     <string name="is_active_label">Active</string>
 
+    <string name="query_filter_search">Refine search</string>
+
+    <string name="search_filter_exclude_done">Exclude done items</string>
+    <string name="search_filter_show_as_agenda">Show as agenda</string>
+    <string name="search_filter_default_sort_order">Default</string>
+    <string name="search_filter_book_sort_order">Book</string>
+    <string name="search_filter_title_sort_order">Title</string>
+    <string name="search_filter_scheduled_sort_order">Scheduled date</string>
+    <string name="search_filter_deadline_sort_order">Deadline date</string>
+    <string name="search_filter_event_sort_order">Event date</string>
+    <string name="search_filter_closed_sort_order">Closed date</string>
+    <string name="search_filter_created_sort_order">Created date</string>
+    <string name="search_filter_priority_sort_order">Priority</string>
+    <string name="search_filter_state_sort_order">State</string>
+    <string name="search_filter_state_none">None</string>
+    <string name="search_filter_date_today">Today</string>
+    <string name="search_filter_date_tomorrow">Tomorrow</string>
+    <string name="search_filter_date_future">Future</string>
+    <string name="search_filter_date_past">Past</string>
+    <string name="search_filter_date_this_week">This Week</string>
+    <string name="search_filter_date_this_month">This Month</string>
+    <string name="search_filter_unable_to_switch_to_simple">Query cannot be modified in simple editor</string>
+    <string name="search_filter_swap_to_simple">Swap to simple query editor</string>
+    <string name="search_filter_swap_to_advanced">Swap to advanced query editor</string>
+    <plurals name="search_filter_agenda_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+
     <string name="content_description_back_button">Navigate back</string>
+    <string name="content_description_sort_order_ascending">Sort ascending</string>
+    <string name="content_description_sort_order_descending">Sort descending</string>
+    <string name="content_description_subtract">Subtract</string>
+    <string name="content_description_add">Add</string>
+
+    <!-- Capture Templates -->
+    <string name="capture_templates">Capture templates</string>
+    <string name="capture_templates_summary">Define templates for quickly capturing notes</string>
+    <string name="no_capture_templates">No capture templates</string>
+    <string name="capture_template">Capture template</string>
+    <string name="widget_capture_template_default_note">Default note</string>
+    <string name="template_name">Name</string>
+    <string name="template_title">Title</string>
+    <string name="template_content">Content</string>
+    <string name="template_properties">Properties</string>
+    <string name="template_properties_hint" formatted="false">One per line, e.g. CREATED: %U</string>
+    <string name="template_tokens_hint" formatted="false">Tokens: %t %T (date/time) %u %U (inactive) %c (clipboard)</string>
+    <string name="template_target">Target</string>
+    <string name="template_select_target">Select target</string>
+    <string name="template_state">Initial state</string>
+    <string name="template_priority">Initial priority</string>
+    <string name="template_tags">Initial tags</string>
+    <string name="template_scheduled">Schedule for today</string>
+    <string name="select_capture_template">Select template</string>
+    <string name="capture_template_saved">Template saved</string>
+    <string name="capture_template_deleted">Template deleted</string>
+    <string name="new_capture_template">New template</string>
+    <string name="cannot_be_empty_short">Required</string>
+    <string name="capture_template_numbered">Template %1$d</string>
+    <string name="edit_capture_template">Edit template</string>
+    <string name="capture_template_target_book_not_found">Notebook \"%1$s\" not found, using default</string>
+    <string name="template_select_this_headline">Select this headline</string>
+    <string name="template_new_headline">New headline</string>
+    <string name="template_new_headline_name">Headline name</string>
+    <string name="template_notebook_required">Select a notebook</string>
+    <string name="template_headline_no_slash">Headline cannot contain \"/\"</string>
+    <string name="template_headline_ambiguous">This headline is ambiguous (duplicate titles). Capture may target a different note.</string>
+    <string name="external_files_access_is_no_longer_allowed">External files access is no longer allowed.</string>
+    <!-- Tags menu -->
+    <string name="no_tags_yet">No tags yet</string>
+    <string name="add_tag">Add tag “%1$s”</string>
+    <string name="select_tag_and_close">Select %1$s and close menu</string>
+    <string name="deselect_tag_and_close">Deselect %1$s and close menu</string>
 </resources>

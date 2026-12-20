@@ -3,16 +3,14 @@ package com.orgzly.android.ui
 import android.os.Bundle
 import android.view.View
 import androidx.annotation.ColorInt
-import com.orgzly.R
 import com.orgzly.android.ui.util.styledAttributes
-import java.util.LinkedHashSet
 
 class Selection {
     // Preserve insertion order so multi-selection actions can respect the order of user clicks.
     private val idSet = LinkedHashSet<Long>()
 
     /** Map from adapter ID to real note ID, used for agenda. */
-    private var idMap: HashMap<Long, Long>? = null
+    private var idMap: Map<Long, Long>? = null
 
     fun getIds(): Set<Long> {
         return (idMap?.let { map -> idSet.mapNotNull { map[it] } } ?: idSet).toSet()
@@ -56,12 +54,14 @@ class Selection {
         idSet.clear()
     }
 
-    fun setMap(map: HashMap<Long, Long>) {
+    fun setMap(map: Map<Long, Long>) {
         idMap = map
     }
 
     fun removeNonExistent(dataIds: Set<Long>) {
-        idSet.removeAll { it !in dataIds }
+        idMap?.let { idMap ->
+            idSet.removeAll { idMap[it] !in dataIds }
+        } ?: idSet.removeAll { it !in dataIds }
     }
 
     /**
@@ -104,7 +104,7 @@ class Selection {
     fun setBackgroundIfSelected(view: View, id: Long) {
         if (contains(id)) {
             if (selectionBgColor == 0) {
-                selectionBgColor = view.context.styledAttributes(intArrayOf(R.attr.colorSecondaryContainer)) { typedArray ->
+                selectionBgColor = view.context.styledAttributes(intArrayOf(com.google.android.material.R.attr.colorSecondaryContainer)) { typedArray ->
                     typedArray.getColor(0, 0)
                 }
             }
