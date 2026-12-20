@@ -1,7 +1,11 @@
 package com.orgzly.android.espresso
 
+import android.content.Intent
 import android.graphics.Rect
+import android.view.KeyEvent
+import android.view.View
 import android.widget.TextView
+import androidx.core.view.doOnDetach
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.Espresso.pressBack
@@ -20,9 +24,9 @@ import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.espresso.matcher.ViewMatchers.withHint
 import com.orgzly.R
+import com.orgzly.android.AppIntent
 import com.orgzly.android.OrgzlyTest
 import com.orgzly.android.RetryTestRule
-import com.orgzly.android.espresso.util.EspressoUtils.onBook
 import com.orgzly.android.espresso.util.EspressoUtils.onNoteInBook
 import com.orgzly.android.ui.main.MainActivity
 import org.hamcrest.Matchers.allOf
@@ -33,6 +37,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class NoteTagsPopupTest : OrgzlyTest() {
     private lateinit var scenario: ActivityScenario<MainActivity>
@@ -44,13 +50,14 @@ class NoteTagsPopupTest : OrgzlyTest() {
     @Before
     override fun setUp() {
         super.setUp()
-        testUtils.setupBook("tag-menu-tests", """
+        val book = testUtils.setupBook("tag-menu-tests", """
             * Duplicate tags check :work:home:work:
             * Only duplicate tags :work:work:
             * Tag source :work:
-        """.trimIndent())
-        scenario = ActivityScenario.launch(MainActivity::class.java)
-        onBook(0).perform(click())
+        """.trimIndent()).book
+        scenario = ActivityScenario.launch(
+            Intent(context, MainActivity::class.java).putExtra(AppIntent.EXTRA_BOOK_ID, book.id)
+        )
     }
 
     @After
@@ -68,8 +75,23 @@ class NoteTagsPopupTest : OrgzlyTest() {
     private fun searchInput() = onView(withId(R.id.search)).inRoot(isPlatformPopup())
 
     private fun closeTagMenu() {
-        searchInput().perform(closeSoftKeyboard())
+        val closed = CountDownLatch(1)
+        lateinit var menu: View
+        searchInput().perform(closeSoftKeyboard()).check { view, _ ->
+            menu = requireNotNull(view).rootView
+            menu.doOnDetach { closed.countDown() }
+        }
         pressBack()
+        if (closed.await(1, TimeUnit.SECONDS)) return
+
+        // The keyboard may have taken Back. Target only this popup so a late retry can't close the note.
+        scenario.onActivity {
+            if (menu.isAttachedToWindow && menu.hasWindowFocus()) {
+                menu.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+                menu.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
+            }
+        }
+        assertTrue("Tags menu did not close", closed.await(1, TimeUnit.SECONDS))
     }
 
     @Test
