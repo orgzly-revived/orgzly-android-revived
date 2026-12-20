@@ -1,0 +1,6 @@
+• Let New note shortcut pick a capture template.
+• New UI for adding tags to a note.
+• Identify the selected note in delete and refile dialogs.
+• Preserve existing LOGBOOK indentation on new state-change lines.
+• Add a space when focusing search fields.
+• Upgrade dependencies.
