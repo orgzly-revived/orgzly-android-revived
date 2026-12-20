@@ -27,7 +27,6 @@
     <string name="mark_as_done">Pažymėti kaip atliktą</string>
     <string name="mark_as_done_with_repeater">Perplanuoti %s</string>
     <string name="reminder_snooze">Snausti</string>
-    <string name="close">Uždaryti</string>
     <string name="import_">Importuoti</string>
     <!-- Reserved keyword -->
     <string name="export">Eksportuoti</string>
@@ -112,7 +111,6 @@
     <string name="options_menu_item_search">Paiešką</string>
     <string name="repos_options_menu_new_repo">Nauja saugykla</string>
     <string name="book_name_already_exists">Užrašinė %s jau egzistuoja</string>
-    <string name="filter_name_already_exists">Paieška su tokiu pavadinimu jau egzistuoja</string>
     <string name="failed_creating_directory">Nepavyko sukurti katalogo %s</string>
     <string name="version">Kas naujo</string>
     <string name="search_hint">Ieškoti įrašų</string>
@@ -126,7 +124,6 @@
     <string name="notebook_imported">Užrašinė importuota</string>
     <string name="book_does_not_exist_anymore">Ši užrašinė nebeegzistuoja.</string>
     <string name="note_does_not_exist_anymore">Šis įrašas nebeegzistuoja.</string>
-    <string name="search_does_not_exist_anymore">Ši paieška nebeegzistuoja.</string>
     <string name="repo_dropbox_button_not_linked">Susieti su Dropbox</string>
     <string name="repo_dropbox_button_linked">Atsieti nuo Dropbox</string>
     <string name="notes_update_needed_dialog_title">Nuostata veikia įrašus</string>
@@ -322,6 +319,9 @@
     <string name="displayed_book_details_used_encoding">Naudojama koduotė</string>
     <string name="displayed_book_details_last_action">Paskutinis veiksmas</string>
     <string name="displayed_book_details_notes_count">Įrašų kiekis</string>
+    <string name="color_theme_system_default">Sistemos numatyta</string>
+    <string name="color_theme_light">Šviesi</string>
+    <string name="color_theme_dark">Tamsi</string>
     <string name="color_scheme_dynamic">Dinaminė spalva</string>
     <string name="color_scheme_light">Šviesi</string>
     <string name="color_scheme_dark">Tamsi</string>
@@ -494,9 +494,6 @@
     <string name="argument_detected">%s aptikta</string>
     <string name="argument_selected">%s pasirinkta</string>
     <string name="fixed_width_value">Plotis (pikseliais)</string>
-    <string name="under">Po</string>
-    <string name="above">Virš</string>
-    <string name="below">Žemiau</string>
     <string name="go_to">Eiti į</string>
     <string name="cannot_refile_to_the_same_subtree">Negalima perkelti į tą patį pomedį</string>
     <string name="notification_maximum_priority">Aukščiausia</string>
@@ -594,4 +591,33 @@
     <string name="sync_status_saved">Išsaugota į %s</string>
     <string name="moving_between_subdirectories_requires_api_24">Pervadinti užrašinę į kitą pakatalogį reikalauja Android 7 ar naujesnės versijos</string>
     <string name="subfolder_support_disabled">Palaikymas poaplankiams išjungtas</string>
+    <string name="permissions_rationale_for_schedule_exact_alarms">Reikalingas leidimas suplanuoti priminimus tiksliu laiku</string>
+    <string name="export_settings_to_note">Eksportuoti nustatymus į įrašą</string>
+    <string name="settings_exported_to">Eksportuoti nustatymai ir išsaugotos paieškos į įrašą “%1$s”</string>
+    <string name="pref_title_reminders_alarm">Leisti garso signalą</string>
+    <string name="pref_summary_reminders_alarm">Užrašams, kurie turi signalo žymę (žiūrėti žemiau)</string>
+    <string name="error_multiple_notes_with_matching_property_value">Rasti keli įrašai su “%1$s” savybe, nustatyta į “%2$s”</string>
+    <string name="export_settings_summary">Įrašyti JSON reprezentaciją visų nustatymų ir išsaugotų paieškų į pasirinktą įrašą</string>
+    <string name="import_settings_summary">Importuoti nustatymus ir išsaugotas paieškas kaip JSON iš pasirinkto įrašo</string>
+    <string name="orgzlyignore_file_desc">Kelias failo, turinčio nepaisymo šablonus, santykinai su saugyklos šaknimi.</string>
+    <string name="orgzlyignore_file">Nepaisyti šablono failo pavadinimo</string>
+    <string name="fold_search">Suskleisti paieškoje</string>
+    <string name="allow_folding_in_search">Leisti suskleisti paieškoje</string>
+    <string name="pref_title_reminders_alarm_tags">Signalų žymės</string>
+    <string name="pref_summary_reminders_alarm_tags">Tarpais atskirtas sąrašas žymių, kurios turėtų įgalinti garso signalą. Išvalykite, kad signalas būtų kiekvienam priminimui.</string>
+    <string name="add_id_property">Pridėti ID savybę</string>
+    <string name="populate_the_id_property">Užpildyti „ID“ savybę visuose naujuose įrašuose</string>
+    <string name="import_settings_from_note">Importuoti nustatymus iš įrašo</string>
+    <string name="settings_imported_from">Importuoti nustatymai ir išsaugotos paieškos iš įrašo “%1$s”</string>
+    <string name="export_settings">Eksportuoti programėlės nustatymus</string>
+    <string name="import_settings">Importuoti programėlės nustatymus</string>
+    <string name="export_settings_warning_text">ĮSPĖJIMAS! Pasirinktas įrašas bus pilnai perrašytas!</string>
+    <string name="error">Klaida</string>
+    <string name="note_does_not_contain_valid_json">Įrašas neturi galiojančio JSON.</string>
+    <string name="imported_json_is_missing_mandatory_fields">Importuotas JSON neturi privalomų laukų.</string>
+    <string name="note_has_no_content">Įrašas neturi turinio.</string>
+    <string name="failed_to_get_note_payload">Nepavyko gauti įrašo naudingosios informacijos</string>
+    <string name="in_note_content">Įrašo turinyje</string>
+    <string name="in_note_heading">Įrašo antraštėje</string>
+    <string name="placement_of_shared_text">Vieta bendrojo grynojo teksto</string>
 </resources>

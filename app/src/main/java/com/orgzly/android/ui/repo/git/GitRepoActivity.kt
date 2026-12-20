@@ -218,20 +218,21 @@ class GitRepoActivity : CommonActivity(), GitPreferences {
         }
     }
 
-    // TODO: Since we can create multiple syncs, this folder might be re-used, do we want to create
-    //       a new one if this directory is already used up?
     private fun createDefaultRepoFolder() {
         if (Environment.getExternalStorageState() != Environment.MEDIA_MOUNTED) {
             return
         }
-        val externalPath = Environment.getExternalStorageDirectory().path
-        val orgzlyGitPath = File("$externalPath/orgzly-git/")
-        var success = false
-        try {
-            success = orgzlyGitPath.mkdirs()
-        } catch(error: SecurityException) {}
-        if (success || (orgzlyGitPath.exists() && orgzlyGitPath.list().size == 0)) {
-            binding.activityRepoGitDirectory.setText(orgzlyGitPath.path)
+        // On Android 11+, public external storage (/storage/emulated/0/) uses FUSE which
+        // doesn't support O_EXCL — required by JGit for atomic temp file creation during checkout.
+        // Use app-specific external storage which has FUSE passthrough.
+        val baseDir = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            getExternalFilesDir(null) ?: return
+        } else {
+            File(Environment.getExternalStorageDirectory().path)
+        }
+        val candidate = nextAvailableRepoDir(baseDir)
+        if (candidate.ensureDirectory()) {
+            binding.activityRepoGitDirectory.setText(candidate.path)
         }
     }
 
@@ -288,12 +289,25 @@ class GitRepoActivity : CommonActivity(), GitPreferences {
                 save()
             } else {
                 val targetDirectory = File(binding.activityRepoGitDirectory.text.toString())
-                if (!targetDirectory.exists()) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isOnPublicExternalStorage(
+                        targetDirectory,
+                        Environment.getExternalStorageDirectory(),
+                        getExternalFilesDir(null))) {
+                    val suggestedPath = getExternalFilesDir(null)?.let {
+                        File(it, targetDirectory.name).absolutePath
+                    } ?: targetDirectory.absolutePath
+                    binding.activityRepoGitDirectoryLayout.error =
+                        getString(R.string.git_clone_error_public_external_storage, suggestedPath)
+                    return
+                }
+                // The app-specific directory is hidden from file managers, so only we can
+                // create the target directory.
+                if (!targetDirectory.ensureDirectory()) {
                     binding.activityRepoGitDirectoryLayout.error =
                         getString(R.string.git_clone_error_invalid_target_dir)
                     return
                 }
-                if (targetDirectory.list()!!.isNotEmpty()) {
+                if (!targetDirectory.isEmptyOrMissing()) {
                     binding.activityRepoGitDirectoryLayout.error =
                         getString(R.string.git_clone_error_target_not_empty)
                     return

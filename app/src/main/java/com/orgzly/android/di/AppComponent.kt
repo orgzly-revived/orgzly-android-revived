@@ -10,10 +10,13 @@ import com.orgzly.android.di.module.DatabaseModule
 import com.orgzly.android.external.actionhandlers.ExternalAccessActionHandler
 import com.orgzly.android.reminders.NoteReminders
 import com.orgzly.android.reminders.RemindersBroadcastReceiver
+import com.orgzly.android.sync.ScheduledSyncWorker
 import com.orgzly.android.sync.SyncWorker
 import com.orgzly.android.ui.BookChooserActivity
 import com.orgzly.android.ui.TemplateChooserActivity
 import com.orgzly.android.ui.books.BooksFragment
+import com.orgzly.android.ui.capture.CaptureTemplateEditFragment
+import com.orgzly.android.ui.capture.CaptureTemplateHeadlinePickerFragment
 import com.orgzly.android.ui.logs.AppLogsActivity
 import com.orgzly.android.ui.main.MainActivity
 import com.orgzly.android.ui.note.NoteFragment
@@ -25,6 +28,7 @@ import com.orgzly.android.ui.notes.query.search.SearchFragment
 import com.orgzly.android.ui.refile.RefileFragment
 import com.orgzly.android.ui.repo.BrowserActivity
 import com.orgzly.android.ui.repo.directory.DirectoryRepoActivity
+import com.orgzly.android.ui.repo.singledocument.SingleDocumentRepoActivity
 import com.orgzly.android.ui.repo.dropbox.DropboxRepoActivity
 import com.orgzly.android.ui.repo.git.GitRepoActivity
 import com.orgzly.android.ui.repo.webdav.WebdavRepoActivity
@@ -32,6 +36,7 @@ import com.orgzly.android.ui.repos.ReposActivity
 import com.orgzly.android.ui.savedsearch.SavedSearchFragment
 import com.orgzly.android.ui.savedsearches.SavedSearchesFragment
 import com.orgzly.android.ui.settings.SettingsActivity
+import com.orgzly.android.ui.settings.SettingsFragment
 import com.orgzly.android.ui.settings.exporting.SettingsExportFragment
 import com.orgzly.android.ui.settings.importing.SettingsImportFragment
 import com.orgzly.android.ui.share.ShareActivity
@@ -41,6 +46,8 @@ import com.orgzly.android.usecase.UseCaseWorker
 import com.orgzly.android.widgets.ListWidgetProvider
 import com.orgzly.android.widgets.ListWidgetSelectionActivity
 import com.orgzly.android.widgets.ListWidgetService
+import com.orgzly.android.calendar.CalendarWorker
+import com.orgzly.android.ui.notes.query.enter.EnterSearchFragment
 import dagger.Component
 import javax.inject.Singleton
 
@@ -56,6 +63,7 @@ interface AppComponent {
     fun inject(arg: ReposActivity)
     fun inject(arg: DropboxRepoActivity)
     fun inject(arg: DirectoryRepoActivity)
+    fun inject(arg: SingleDocumentRepoActivity)
     fun inject(arg: WebdavRepoActivity)
     fun inject(arg: GitRepoActivity)
     fun inject(arg: BrowserActivity)
@@ -70,6 +78,7 @@ interface AppComponent {
     fun inject(arg: NotesFragment)
     fun inject(arg: BookFragment)
     fun inject(arg: BookPrefaceFragment)
+    fun inject(arg: EnterSearchFragment)
     fun inject(arg: SearchFragment)
     fun inject(arg: AgendaFragment)
     fun inject(arg: NoteFragment)
@@ -80,8 +89,17 @@ interface AppComponent {
     fun inject(arg: SettingsImportFragment)
     fun inject(arg: SyncFragment)
 
+    fun inject(arg: SettingsFragment)
+
+    fun inject(arg: CaptureTemplateEditFragment)
+
+    fun inject(arg: CaptureTemplateHeadlinePickerFragment)
+
+    fun inject(arg: CalendarWorker)
+
     fun inject(arg: SyncWorker)
-    fun inject(arg: NoteReminders)
+    fun inject(arg: ScheduledSyncWorker)
+
     fun inject(arg: UseCaseRunner.Factory)
     fun inject(arg: UseCaseWorker)
     fun inject(arg: ListWidgetService)

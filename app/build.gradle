@@ -1,24 +1,24 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.dsl.KotlinAndroidProjectExtension
+
 apply plugin: 'com.android.application'
-apply plugin: 'kotlin-android'
-apply plugin: 'kotlin-kapt'
+apply plugin: 'com.android.legacy-kapt'
+apply plugin: 'org.jetbrains.kotlin.plugin.compose'
 
 android {
-    namespace 'com.orgzly'
+    namespace = 'com.orgzly'
 
-    compileSdk 34
+    compileSdk 36
 
     defaultConfig {
-        minSdkVersion 21
-        targetSdkVersion 34
-        versionCode 261
-        versionName "1.12.0"
+        minSdkVersion 23
+        targetSdkVersion 36
+        versionCode 299
+        versionName "1.26.0"
         applicationId = "com.orgzlyrevived"
         resValue "string", "application_id", "com.orgzlyrevived"
 
         testInstrumentationRunner "com.orgzly.android.OrgzlyTestRunner"
-        // testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-
-        multiDexEnabled true
 
         buildConfigField "String", "DROPBOX_APP_KEY", gradle.ext.appProperties.getProperty("dropbox.app_key", '""')
 
@@ -35,8 +35,10 @@ android {
     }
 
     buildFeatures {
-        viewBinding true
-        buildConfig true
+        viewBinding = true
+        buildConfig = true
+        compose = true
+        resValues = true
     }
 
     testOptions {
@@ -47,10 +49,10 @@ android {
 
     buildTypes {
         release {
-            shrinkResources true
+            shrinkResources = true
             minifyEnabled true
 
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
 
             buildConfigField "boolean", "LOG_DEBUG", "false"
 
@@ -77,6 +79,9 @@ android {
             // Remove Git feature because of Play restrictions on external storage permissions
             buildConfigField "boolean", "IS_GIT_REMOVED", "true"
 
+            // Remove external files general access because of Play store restrictions on external storage permissions
+            buildConfigField "boolean", "IS_EXTERNAL_FILES_ACCESS_ALLOWED", "false"
+
             buildConfigField "String", "VERSION_NAME_SUFFIX", '""'
 
             dimension "store"
@@ -91,19 +96,21 @@ android {
 
             buildConfigField "boolean", "IS_GIT_REMOVED", "false"
 
+            buildConfigField "boolean", "IS_EXTERNAL_FILES_ACCESS_ALLOWED", "true"
+
             buildConfigField "String", "VERSION_NAME_SUFFIX", '" (fdroid)"'
 
             dimension "store"
         }
     }
 
+    androidResources {
+        generateLocaleConfig = true
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = 17
     }
 
     packagingOptions {
@@ -113,7 +120,7 @@ android {
     }
 
     lint {
-        checkDependencies true
+        checkDependencies = true
         disable 'MissingTranslation', 'MissingQuantity', 'ImpliedQuantity', 'InvalidPackage'
     }
 }
@@ -123,9 +130,9 @@ dependencies {
 
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:$versions.kotlin_coroutines"
 
-    implementation "org.jetbrains:annotations:$versions.jetbrains_annotations"
+    kapt "org.jetbrains.kotlin:kotlin-metadata-jvm:$versions.kotlin"
 
-    implementation "androidx.multidex:multidex:$versions.android_multidex"
+    implementation "org.jetbrains:annotations:$versions.jetbrains_annotations"
 
     implementation "androidx.appcompat:appcompat:$versions.android_appcompat"
 
@@ -140,6 +147,19 @@ dependencies {
     implementation "androidx.preference:preference-ktx:$versions.android_preference"
     implementation "com.google.android.material:material:$versions.android_material"
     implementation "androidx.swiperefreshlayout:swiperefreshlayout:$versions.android_swiperefreshlayout"
+
+    // Compose
+    def composeBom = platform("androidx.compose:compose-bom:$versions.compose")
+    implementation composeBom
+    androidTestImplementation composeBom
+    implementation 'androidx.compose.material3:material3'
+    implementation "androidx.activity:activity-compose:$versions.compose_activity"
+    implementation 'androidx.compose.runtime:runtime-livedata'
+    implementation "cl.emilym.compose:units:$versions.compose_emily_units"
+    debugImplementation "androidx.compose.ui:ui-tooling"
+    implementation "androidx.compose.ui:ui-tooling-preview"
+    debugImplementation "androidx.compose.ui:ui-test-manifest"
+    androidTestImplementation "androidx.compose.ui:ui-test-junit4"
 
     // Room
     implementation "androidx.room:room-runtime:$versions.android_room"
@@ -156,6 +176,7 @@ dependencies {
     // Local JVM tests ("unit tests")
     testImplementation(project(":shared-test"))
     testImplementation "androidx.test.ext:junit:$versions.android_test_ext_junit"
+    testImplementation "org.jetbrains.kotlinx:kotlinx-coroutines-test:$versions.kotlin_coroutines"
     testImplementation "org.robolectric:robolectric:$versions.robolectric"
     testImplementation "io.github.atetzner:webdav-embedded-server:$versions.webdav_embedded_server"
 
@@ -169,6 +190,7 @@ dependencies {
     androidTestImplementation "androidx.test.ext:junit:$versions.android_test_ext_junit"
     androidTestImplementation "androidx.test.uiautomator:uiautomator:$versions.android_test_uiautomator"
     androidTestImplementation "de.sven-jacobs:loremipsum:$versions.loremipsum"
+    androidTestImplementation 'org.hamcrest:hamcrest:2.2'
 
     /* For running tests on lower API versions (e.g. 18) to avoid:
      * Didn't find class "androidx.test.core.app.InstrumentationActivityInvoker$BootstrapActivity"
@@ -194,7 +216,7 @@ dependencies {
         exclude group: 'xpp3', module: 'xpp3'
     }
 
-    implementation('com.squareup.okhttp3:okhttp:5.1.0') {
+    implementation('com.squareup.okhttp3:okhttp:5.3.2') {
         because 'https://github.com/orgzly/orgzly-android/issues/880'
     }
 
@@ -234,21 +256,14 @@ def orgJavaLocation() {
     }
 }
 
-// https://gist.github.com/JonasGroeger/7620911
 def getCheckedOutGitCommitHash() {
-    def gitFolder = "$projectDir/../.git/"
-    def takeFromHash = 12
-    /*
-     * '.git/HEAD' contains either
-     *      in case of detached head: the currently checked out commit hash
-     *      otherwise: a reference to a file containing the current commit hash
-     */
-    def head = new File(gitFolder + "HEAD").text.split(":") // .git/HEAD
-    def isCommit = head.length == 1 // e5a7c79edabbf7dd39888442df081b1c9d8e88fd
-    // def isRef = head.length > 1     // ref: refs/heads/master
+    def repoRoot = new File("$projectDir/..")
+    // Without this guard git searches upward and would report the commit of
+    // whatever unrelated repository happens to contain an extracted source tree.
+    if (!new File(repoRoot, ".git").exists()) return "unknown"
 
-    if(isCommit) return head[0].trim().take(takeFromHash) // e5a7c79edabb
-
-    def refHead = new File(gitFolder + head[1].trim()) // .git/refs/heads/master
-    refHead.text.trim().take takeFromHash
+    return providers.exec {
+        commandLine 'git', 'rev-parse', '--short=12', 'HEAD'
+        workingDir repoRoot
+    }.standardOutput.asText.get().trim()
 }

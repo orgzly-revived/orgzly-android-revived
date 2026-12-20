@@ -3,22 +3,57 @@ package com.orgzly.android.espresso
 import android.content.pm.ActivityInfo
 import android.os.SystemClock
 import android.widget.DatePicker
+import android.widget.TextView
 import android.widget.TimePicker
 import androidx.test.core.app.ActivityScenario
-import androidx.test.espresso.Espresso.*
+import androidx.test.espresso.Espresso.onData
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.Espresso.openActionBarOverflowOrOptionsMenu
 import androidx.test.espresso.Espresso.pressBack
-import androidx.test.espresso.action.ViewActions.*
+import androidx.test.espresso.action.ViewActions.click
+import androidx.test.espresso.action.ViewActions.closeSoftKeyboard
+import androidx.test.espresso.action.ViewActions.longClick
+import androidx.test.espresso.action.ViewActions.replaceText
+import androidx.test.espresso.action.ViewActions.swipeUp
+import androidx.test.espresso.action.ViewActions.typeTextIntoFocusedView
+import androidx.test.espresso.assertion.ViewAssertions.doesNotExist
 import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.contrib.PickerActions.setDate
 import androidx.test.espresso.contrib.PickerActions.setTime
 import androidx.test.espresso.matcher.RootMatchers.isDialog
-import androidx.test.espresso.matcher.ViewMatchers.*
+import androidx.test.espresso.matcher.ViewMatchers.hasSibling
+import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
+import androidx.test.espresso.matcher.ViewMatchers.withClassName
+import androidx.test.espresso.matcher.ViewMatchers.withId
+import androidx.test.espresso.matcher.ViewMatchers.withText
 import com.orgzly.R
 import com.orgzly.android.OrgzlyTest
 import com.orgzly.android.RetryTestRule
-import com.orgzly.android.espresso.util.EspressoUtils.*
+import com.orgzly.android.espresso.util.EspressoUtils
+import com.orgzly.android.espresso.util.EspressoUtils.clickClickableSpan
+import com.orgzly.android.espresso.util.EspressoUtils.clickSetting
+import com.orgzly.android.espresso.util.EspressoUtils.listViewItemCount
+import com.orgzly.android.espresso.util.EspressoUtils.onActionItemClick
+import com.orgzly.android.espresso.util.EspressoUtils.onBook
+import com.orgzly.android.espresso.util.EspressoUtils.onListView
+import com.orgzly.android.espresso.util.EspressoUtils.onNoteInBook
+import com.orgzly.android.espresso.util.EspressoUtils.onSnackbar
+import com.orgzly.android.espresso.util.EspressoUtils.replaceTextCloseKeyboard
+import com.orgzly.android.espresso.util.EspressoUtils.scroll
+import com.orgzly.android.espresso.util.EspressoUtils.setDateInTimestampDialog
+import com.orgzly.android.espresso.util.EspressoUtils.setNumber
+import com.orgzly.android.espresso.util.EspressoUtils.settingsSetTodoKeywords
+import com.orgzly.android.espresso.util.setOrientationAndWait
 import com.orgzly.android.ui.main.MainActivity
-import org.hamcrest.Matchers.*
+import junit.framework.TestCase.assertTrue
+import org.hamcrest.Matchers.allOf
+import org.hamcrest.Matchers.anyOf
+import org.hamcrest.Matchers.containsString
+import org.hamcrest.Matchers.endsWith
+import org.hamcrest.Matchers.equalTo
+import org.hamcrest.Matchers.hasToString
+import org.hamcrest.Matchers.not
+import org.hamcrest.Matchers.startsWith
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -105,7 +140,7 @@ class NoteFragmentTest : OrgzlyTest() {
         onView(withId(R.id.title)).perform(click())
         onView(withId(R.id.title_edit)).perform(*replaceTextCloseKeyboard("Note title changed"))
 
-        onView(withId(R.id.done)).perform(click()); // Note done
+        onView(withId(R.id.done)).perform(click()) // Note done
 
         onNoteInBook(1, R.id.item_head_title_view).check(matches(withText("Note title changed")))
     }
@@ -114,10 +149,15 @@ class NoteFragmentTest : OrgzlyTest() {
     fun testSettingScheduleTime() {
         onNoteInBook(1).perform(click())
         onView(withId(R.id.scheduled_button)).check(matches(withText("")))
+        // Allow midnight to pass while the dialog opens.
+        val dateBeforeOpening = currentUserDate()
         onView(withId(R.id.scheduled_button)).perform(click())
+        val dateAfterOpening = currentUserDate()
+        onView(withId(R.id.is_active_label)).check(matches(not(isDisplayed())))
+        onView(withId(R.id.is_active_checkbox)).check(matches(not(isDisplayed())))
         onView(withText(R.string.set)).perform(click())
         onView(withId(R.id.scheduled_button))
-                .check(matches(withText(startsWith(defaultDialogUserDate()))))
+                .check(matches(withText(anyOf(equalTo(dateBeforeOpening), equalTo(dateAfterOpening)))))
     }
 
     @Test
@@ -152,10 +192,17 @@ class NoteFragmentTest : OrgzlyTest() {
     fun testSettingDeadlineTime() {
         onNoteInBook(1).perform(click())
         onView(withId(R.id.deadline_button)).check(matches(withText("")))
+        // Allow midnight to pass while the dialog opens.
+        val dateBeforeOpening = currentUserDate()
         onView(withId(R.id.deadline_button)).perform(click())
+        val dateAfterOpening = currentUserDate()
+        onView(withId(R.id.is_active_label)).check(matches(not(isDisplayed())))
+        onView(withId(R.id.is_active_checkbox)).check(matches(not(isDisplayed())))
         onView(withText(R.string.set)).perform(click())
         onView(withId(R.id.deadline_button))
-                .check(matches(allOf(withText(startsWith(defaultDialogUserDate())), isDisplayed())))
+                .check(matches(allOf(
+                        withText(anyOf(equalTo(dateBeforeOpening), equalTo(dateAfterOpening))),
+                        isDisplayed())))
     }
 
     @Test
@@ -234,7 +281,7 @@ class NoteFragmentTest : OrgzlyTest() {
     @Test
     fun testTitleCanNotBeEmptyForNewNote() {
         onView(withId(R.id.fab)).perform(click()) // New note
-        onView(withId(R.id.done)).perform(click()); // Note done
+        onView(withId(R.id.done)).perform(click()) // Note done
         onSnackbar().check(matches(withText(R.string.title_can_not_be_empty)))
     }
 
@@ -243,14 +290,14 @@ class NoteFragmentTest : OrgzlyTest() {
         onNoteInBook(1).perform(click())
         onView(withId(R.id.title)).perform(click())
         onView(withId(R.id.title_edit)).perform(*replaceTextCloseKeyboard(""))
-        onView(withId(R.id.done)).perform(click()); // Note done
+        onView(withId(R.id.done)).perform(click()) // Note done
         onSnackbar().check(matches(withText(R.string.title_can_not_be_empty)))
     }
 
     @Test
     fun testSavingNoteWithRepeater() {
         onNoteInBook(4).perform(click())
-        onView(withId(R.id.done)).perform(click()); // Note done
+        onView(withId(R.id.done)).perform(click()) // Note done
     }
 
     @Test
@@ -298,43 +345,37 @@ class NoteFragmentTest : OrgzlyTest() {
 
     @Test
     fun testSettingScheduledTimeRemainsSetAfterRotation() {
-        scenario.onActivity { activity ->
-            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        }
+        scenario.setOrientationAndWait(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)
 
         onNoteInBook(1).perform(click())
         onView(withId(R.id.scheduled_button)).check(matches(withText("")))
         onView(withId(R.id.scheduled_button)).perform(click())
+        setDateInTimestampDialog(2014, 4, 1)
         onView(withText(R.string.set)).perform(click())
         onView(withId(R.id.scheduled_button))
-                .check(matches(withText(startsWith(defaultDialogUserDate()))))
+                .check(matches(withText(userDateTime("<2014-04-01 Tue>"))))
 
-        scenario.onActivity { activity ->
-            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-        }
+        scenario.setOrientationAndWait(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)
 
         onView(withId(R.id.scheduled_button))
-                .check(matches(withText(startsWith(defaultDialogUserDate()))))
+                .check(matches(withText(userDateTime("<2014-04-01 Tue>"))))
     }
 
     @Test
     fun testSetScheduledTimeAfterRotation() {
         onNoteInBook(1).perform(click())
 
-        scenario.onActivity { activity ->
-            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        }
+        scenario.setOrientationAndWait(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)
 
         onView(withId(R.id.scheduled_button)).check(matches(withText("")))
         onView(withId(R.id.scheduled_button)).perform(click())
+        setDateInTimestampDialog(2014, 4, 1)
 
-        scenario.onActivity { activity ->
-            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-        }
+        scenario.setOrientationAndWait(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)
 
-        onView(withText(R.string.set)).perform(closeSoftKeyboardWithDelay(), click())
+        onView(withText(R.string.set)).perform(click())
         onView(withId(R.id.scheduled_button))
-                .check(matches(withText(startsWith(defaultDialogUserDate()))))
+                .check(matches(withText(userDateTime("<2014-04-01 Tue>"))))
     }
 
     @Test
@@ -344,12 +385,12 @@ class NoteFragmentTest : OrgzlyTest() {
                 .check(matches(allOf(withText(userDateTime("[2014-01-01 Wed 20:07]")), isDisplayed())))
         onView(withId(R.id.state_button)).perform(click())
         onView(withText(R.string.clear)).perform(click())
-        SystemClock.sleep(500)
         onView(withId(R.id.closed_button)).check(matches(not(isDisplayed())))
     }
 
     @Test
     fun testSettingPmTimeDisplays24HourTime() {
+        EspressoUtils.grantAlarmsAndRemindersSpecialPermission()
         onNoteInBook(1).perform(click())
 
         onView(withId(R.id.deadline_button)).check(matches(withText("")))
@@ -483,7 +524,7 @@ class NoteFragmentTest : OrgzlyTest() {
         onView(allOf(withId(R.id.name), withText("prop-name-1"))).check(matches(isDisplayed()))
         onView(allOf(withId(R.id.value), withText("prop-value-1"))).check(matches(isDisplayed()))
 
-        onView(withId(R.id.done)).perform(click()); // Note done
+        onView(withId(R.id.done)).perform(click()) // Note done
 
         onNoteInBook(1).perform(click())
 
@@ -498,7 +539,6 @@ class NoteFragmentTest : OrgzlyTest() {
         onView(withId(R.id.content)).perform(click())
         onView(withId(R.id.content_edit)).perform(typeTextIntoFocusedView("a\nb\nc"))
         onView(withId(R.id.done)).perform(click()) // Note done
-        SystemClock.sleep(1000)
         onNoteInBook(1, R.id.item_head_fold_button).perform(click())
         onNoteInBook(1, R.id.item_head_title_view).check(matches(withText(endsWith("3"))))
     }
@@ -563,5 +603,56 @@ class NoteFragmentTest : OrgzlyTest() {
         pressBack() // Leave note
 
         onView(withId(R.id.fragment_book_view_flipper)).check(matches(isDisplayed()))
+    }
+
+    @Test
+    fun testTimestampButtonVisibleWhenEditing() {
+        onNoteInBook(1).perform(click())
+        onView(withId(R.id.insert_inline_timestamp))
+            .check(doesNotExist())
+        onView(withId(R.id.content_view)).perform(click())
+        onView(withId(R.id.insert_inline_timestamp))
+            .check(matches(isDisplayed()))
+        onView(withId(R.id.tags_button)).perform(scroll(), click())
+        onView(withId(R.id.search)).perform(closeSoftKeyboard())
+        pressBack()
+        onView(withId(R.id.insert_inline_timestamp))
+            .check(doesNotExist())
+        onView(withId(R.id.title_view)).perform(scroll(), click())
+        onView(withId(R.id.insert_inline_timestamp))
+            .check(matches(isDisplayed()))
+        onView(withId(R.id.tags_button)).perform(scroll(), click())
+        onView(withId(R.id.search)).perform(closeSoftKeyboard())
+        pressBack()
+        onView(withId(R.id.insert_inline_timestamp))
+            .check(doesNotExist())
+    }
+
+    @Test
+    fun testInsertInactiveTimestamp() {
+        onNoteInBook(1).perform(click())
+        onView(withId(R.id.content_view)).perform(click())
+        onView(withId(R.id.insert_inline_timestamp)).perform(click())
+        onView(withId(R.id.is_active_label)).perform(scroll())
+        onView(withId(R.id.is_active_label)).check(matches(isDisplayed()))
+        onView(withId(R.id.is_active_checkbox)).check(matches(isDisplayed()))
+        onView(withText(R.string.set)).perform(click())
+        scenario.onActivity { activity ->
+            val view = activity.findViewById<TextView>(R.id.content_edit)
+            assertTrue(view.text.contains(Regex("\\[[0-9]{4}-[0-9]{2}-[0-9]{2} [A-Z][a-z]{2}\\]")))
+        }
+    }
+
+    @Test
+    fun testInsertActiveTimestamp() {
+        onNoteInBook(1).perform(click())
+        onView(withId(R.id.content_view)).perform(click())
+        onView(withId(R.id.insert_inline_timestamp)).perform(click())
+        onView(withId(R.id.is_active_checkbox)).perform(scroll(), click())
+        onView(withText(R.string.set)).perform(click())
+        scenario.onActivity { activity ->
+            val view = activity.findViewById<TextView>(R.id.content_edit)
+            assertTrue(view.text.contains(Regex("<[0-9]{4}-[0-9]{2}-[0-9]{2} [A-Z][a-z]{2}>")))
+        }
     }
 }

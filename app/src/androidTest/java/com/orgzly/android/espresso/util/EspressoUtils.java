@@ -9,6 +9,7 @@ import static androidx.test.espresso.action.ViewActions.pressKey;
 import static androidx.test.espresso.action.ViewActions.replaceText;
 import static androidx.test.espresso.contrib.DrawerActions.close;
 import static androidx.test.espresso.contrib.DrawerActions.open;
+import static androidx.test.espresso.contrib.PickerActions.setDate;
 import static androidx.test.espresso.matcher.ViewMatchers.hasDescendant;
 import static androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
@@ -23,13 +24,14 @@ import static org.hamcrest.CoreMatchers.anyOf;
 import static org.hamcrest.CoreMatchers.endsWith;
 import static org.hamcrest.Matchers.anything;
 
+import android.content.Context;
 import android.content.res.Resources;
 import android.os.Build;
-import android.os.SystemClock;
 import android.text.Spanned;
 import android.text.style.ClickableSpan;
 import android.view.KeyEvent;
 import android.view.View;
+import android.widget.DatePicker;
 import android.widget.ListView;
 import android.widget.NumberPicker;
 import android.widget.TextView;
@@ -38,15 +40,18 @@ import androidx.annotation.IdRes;
 import androidx.appcompat.widget.Toolbar;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.test.espresso.DataInteraction;
+import androidx.test.espresso.FailureHandler;
 import androidx.test.espresso.PerformException;
 import androidx.test.espresso.UiController;
 import androidx.test.espresso.ViewAction;
 import androidx.test.espresso.ViewInteraction;
 import androidx.test.espresso.action.CloseKeyboardAction;
+import androidx.test.espresso.base.DefaultFailureHandler;
 import androidx.test.espresso.contrib.RecyclerViewActions;
 import androidx.test.espresso.matcher.ViewMatchers;
 import androidx.test.espresso.util.HumanReadables;
 import androidx.test.espresso.util.TreeIterables;
+import androidx.test.uiautomator.UiDevice;
 
 import com.orgzly.R;
 import com.orgzly.android.ui.SpanUtils;
@@ -56,6 +61,8 @@ import org.hamcrest.Matcher;
 import org.hamcrest.Matchers;
 import org.hamcrest.TypeSafeMatcher;
 
+import java.io.File;
+import java.time.Instant;
 import java.util.concurrent.TimeoutException;
 
 /*
@@ -68,6 +75,15 @@ import java.util.concurrent.TimeoutException;
  */
 public class EspressoUtils {
 
+    private static String resolveIdName(int viewId) {
+        try {
+            return getInstrumentation().getTargetContext()
+                    .getResources().getResourceEntryName(viewId);
+        } catch (Resources.NotFoundException e) {
+            return "<" + viewId + ">";
+        }
+    }
+
 
     public static ViewInteraction onListView() {
         return onView(allOf(isAssignableFrom(ListView.class), isDisplayed()));
@@ -75,6 +91,15 @@ public class EspressoUtils {
 
     public static ViewInteraction onRecyclerView() {
         return onView(allOf(isAssignableFrom(RecyclerView.class), isDisplayed()));
+    }
+
+    /**
+     * Select a fixed date in the open timestamp dialog. Month is one-based.
+     */
+    public static void setDateInTimestampDialog(int year, int month, int day) {
+        onView(withId(R.id.date_picker_button)).perform(click());
+        onView(isAssignableFrom(DatePicker.class)).perform(setDate(year, month, day));
+        onView(withText(android.R.string.ok)).perform(click());
     }
 
     /**
@@ -109,6 +134,52 @@ public class EspressoUtils {
         };
     }
 
+    /**
+     * Wait until a RecyclerView's adapter has exactly {@code count} items.
+     * Uses UiController to pump the main looper while polling.
+     */
+    public static ViewAction waitForExactAdapterCount(final int count, final long millis) {
+        return new ViewAction() {
+            @Override
+            public Matcher<View> getConstraints() {
+                return isAssignableFrom(RecyclerView.class);
+            }
+
+            @Override
+            public String getDescription() {
+                return "wait for adapter to have exactly " + count + " item(s) during " + millis + " millis.";
+            }
+
+            @Override
+            public void perform(final UiController uiController, final View view) {
+                uiController.loopMainThreadUntilIdle();
+                final long startTime = System.currentTimeMillis();
+                final long endTime = startTime + millis;
+                final RecyclerView rv = (RecyclerView) view;
+
+                do {
+                    RecyclerView.Adapter<?> adapter = rv.getAdapter();
+                    if (adapter != null && adapter.getItemCount() == count) {
+                        return;
+                    }
+                    uiController.loopMainThreadForAtLeast(50);
+                }
+                while (System.currentTimeMillis() < endTime);
+
+                long elapsed = System.currentTimeMillis() - startTime;
+                RecyclerView.Adapter<?> adapter = rv.getAdapter();
+                int actual = adapter != null ? adapter.getItemCount() : 0;
+                throw new PerformException.Builder()
+                        .withActionDescription(this.getDescription())
+                        .withViewDescription(HumanReadables.describe(view))
+                        .withCause(new TimeoutException(
+                                "Expected exactly " + count + " item(s) but adapter had "
+                                        + actual + " after " + elapsed + "ms"))
+                        .build();
+            }
+        };
+    }
+
     public static TypeSafeMatcher<View> toolbarItemCount(final int count) {
         return new TypeSafeMatcher<View>() {
             @Override
@@ -130,7 +201,7 @@ public class EspressoUtils {
     }
 
     public static ViewInteraction onItemInDrawer(int position, @IdRes int childView) {
-        return onRecyclerViewItem(R.id.design_navigation_view, position, childView);
+        return onRecyclerViewItem(com.google.android.material.R.id.design_navigation_view, position, childView);
     }
 
     public static ViewInteraction onBook(int position) {
@@ -190,11 +261,56 @@ public class EspressoUtils {
     }
 
     public static ViewInteraction onRecyclerViewItem(@IdRes int recyclerView, int position, @IdRes int childView) {
-        SystemClock.sleep(200);
         onView(isRoot()).perform(waitId(recyclerView, 5000));
+        onView(withId(recyclerView)).perform(waitForAdapterItems(position + 1, 5000));
         onView(withId(recyclerView)).perform(RecyclerViewActions.scrollToPosition(position));
         return onView(new EspressoRecyclerViewMatcher(recyclerView)
                 .atPositionOnView(position, childView));
+    }
+
+    /**
+     * Wait until a RecyclerView's adapter has at least {@code minItems} items.
+     */
+    public static ViewAction waitForAdapterItems(final int minItems, final long millis) {
+        return new ViewAction() {
+            @Override
+            public Matcher<View> getConstraints() {
+                return isAssignableFrom(RecyclerView.class);
+            }
+
+            @Override
+            public String getDescription() {
+                return "wait for adapter to have at least " + minItems + " item(s) during " + millis + " millis.";
+            }
+
+            @Override
+            public void perform(final UiController uiController, final View view) {
+                uiController.loopMainThreadUntilIdle();
+                final long startTime = System.currentTimeMillis();
+                final long endTime = startTime + millis;
+                final RecyclerView rv = (RecyclerView) view;
+
+                do {
+                    RecyclerView.Adapter<?> adapter = rv.getAdapter();
+                    if (adapter != null && adapter.getItemCount() >= minItems) {
+                        return;
+                    }
+                    uiController.loopMainThreadForAtLeast(50);
+                }
+                while (System.currentTimeMillis() < endTime);
+
+                long elapsed = System.currentTimeMillis() - startTime;
+                RecyclerView.Adapter<?> adapter = rv.getAdapter();
+                int actual = adapter != null ? adapter.getItemCount() : 0;
+                throw new PerformException.Builder()
+                        .withActionDescription(this.getDescription())
+                        .withViewDescription(HumanReadables.describe(view))
+                        .withCause(new TimeoutException(
+                                "Expected at least " + minItems + " item(s) but adapter had "
+                                        + actual + " after " + elapsed + "ms"))
+                        .build();
+            }
+        };
     }
 
     private static class EspressoRecyclerViewMatcher {
@@ -336,19 +452,16 @@ public class EspressoUtils {
 
     public static ViewInteraction contextualToolbarOverflowMenu() {
         return onView(anyOf(
-                withContentDescription(R.string.abc_action_menu_overflow_description),
+                withContentDescription(androidx.appcompat.R.string.abc_action_menu_overflow_description),
                 withClassName(endsWith("OverflowMenuButton"))));
     }
 
     public static void searchForTextCloseKeyboard(String str) {
-        SystemClock.sleep(300);
         onView(isRoot()).perform(waitId(R.id.search_view, 5000));
         onView(allOf(withId(R.id.search_view), isDisplayed())).perform(click());
-        SystemClock.sleep(300);
-        onView(isRoot()).perform(waitId(R.id.search_src_text, 5000));
-        onView(withId(R.id.search_src_text)).perform(replaceText(str), pressKey(KeyEvent.KEYCODE_ENTER));
+        onView(isRoot()).perform(waitId(androidx.appcompat.R.id.search_src_text, 5000));
+        onView(withId(androidx.appcompat.R.id.search_src_text)).perform(replaceText(str), pressKey(KeyEvent.KEYCODE_ENTER));
         closeSoftKeyboardWithDelay();
-        SystemClock.sleep(300);
     }
 
     public static ViewAction[] replaceTextCloseKeyboard(String str) {
@@ -479,7 +592,7 @@ public class EspressoUtils {
 
             @Override
             public String getDescription() {
-                return "wait for a specific view with id <" + viewId + "> during " + millis + " millis.";
+                return "wait for view " + resolveIdName(viewId) + " during " + millis + " millis.";
             }
 
             @Override
@@ -501,11 +614,13 @@ public class EspressoUtils {
                 }
                 while (System.currentTimeMillis() < endTime);
 
-                // timeout happens
+                long elapsed = System.currentTimeMillis() - startTime;
                 throw new PerformException.Builder()
                         .withActionDescription(this.getDescription())
                         .withViewDescription(HumanReadables.describe(view))
-                        .withCause(new TimeoutException())
+                        .withCause(new TimeoutException(
+                                "View " + resolveIdName(viewId)
+                                        + " not found after " + elapsed + "ms"))
                         .build();
             }
         };
@@ -533,5 +648,27 @@ public class EspressoUtils {
         onView(withId(R.id.drawer_layout)).perform(open());
         onView(withId(R.id.sync_button_container)).perform(click());
         onView(withId(R.id.drawer_layout)).perform(close());
+    }
+
+    /**
+     * Use this with Espresso.setFailureHandler() for taking screenshots when tests fail. Not
+     * globally enabled because it gets triggered by all exceptions, even the ones that we expect
+     * and catch (resulting in "screenshot noise").
+     */
+    public static class OrgzlyCustomFailureHandler implements FailureHandler {
+        private final FailureHandler delegate;
+
+        public OrgzlyCustomFailureHandler(Context targetContext) {
+            delegate = new DefaultFailureHandler(targetContext);
+        }
+
+        @Override
+        public void handle(Throwable error, Matcher<View> viewMatcher) {
+            // take screenshot
+            UiDevice device = UiDevice.getInstance(getInstrumentation());
+            device.takeScreenshot(new File("/sdcard/Pictures/fail-screenshot-" + Instant.now().getEpochSecond() + ".png"));
+            // hand over to default handler
+            delegate.handle(error, viewMatcher);
+        }
     }
 }

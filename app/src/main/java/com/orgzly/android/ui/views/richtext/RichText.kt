@@ -13,6 +13,7 @@ import android.util.TypedValue
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.core.view.isVisible
 import com.orgzly.BuildConfig
 import com.orgzly.R
 import com.orgzly.android.prefs.AppPreferences
@@ -32,8 +33,15 @@ class RichText(context: Context, attrs: AttributeSet?) :
         fun onUserTextChange(str: String)
     }
 
+    interface OnModeChangeListener {
+        fun onEditMode()
+        fun onViewMode()
+    }
+
     data class Listeners(
-        var onUserTextChange: OnUserTextChangeListener? = null)
+        var onUserTextChange: OnUserTextChangeListener? = null,
+        var onModeChange: OnModeChangeListener? = null
+    )
 
     private val listeners = Listeners()
 
@@ -41,8 +49,12 @@ class RichText(context: Context, attrs: AttributeSet?) :
         listeners.onUserTextChange = listener
     }
 
+    fun setOnModeChangeListener(listener: OnModeChangeListener) {
+        listeners.onModeChange = listener
+    }
+
     private val sourceBackgroundColor: Int by lazy {
-        context.styledAttributes(intArrayOf(R.attr.colorSecondaryContainer)) { typedArray ->
+        context.styledAttributes(intArrayOf(com.google.android.material.R.attr.colorSecondaryContainer)) { typedArray ->
             typedArray.getColor(0, 0)
         }
     }
@@ -187,6 +199,7 @@ class RichText(context: Context, attrs: AttributeSet?) :
 
         richTextEdit.activate(charOffset)
         richTextView.deactivate()
+        listeners.onModeChange?.onEditMode()
     }
 
     private fun toViewMode(reparseSource: Boolean = false) {
@@ -198,6 +211,7 @@ class RichText(context: Context, attrs: AttributeSet?) :
 
         richTextView.activate()
         richTextEdit.deactivate()
+        listeners.onModeChange?.onViewMode()
     }
 
     private fun parseAndSetViewText() {
@@ -214,6 +228,17 @@ class RichText(context: Context, attrs: AttributeSet?) :
         } else {
             richTextView.text = null
         }
+    }
+
+    fun insertStringAtCursorPosition(string: String) {
+        val view = this.richTextEdit
+        if (view.isVisible) {
+            view.text?.replace(view.selectionStart, view.selectionEnd, string)
+        }
+    }
+
+    fun isBeingEdited(): Boolean {
+        return this.richTextEdit.isVisible
     }
 
     fun setTypeface(typeface: Typeface) {
@@ -265,7 +290,12 @@ class RichText(context: Context, attrs: AttributeSet?) :
     override fun toggleCheckbox(checkboxSpan: CheckboxSpan) {
         if (BuildConfig.LOG_DEBUG) LogUtils.d(TAG, checkboxSpan)
 
-        val content = if (checkboxSpan.isChecked()) "[ ]" else "[X]"
+        // The normal toggle action only switches between [ ] and [X] as org-toggle-checkbox does.
+        val currentState = checkboxSpan.getState();
+        val content = when (currentState) {
+            CheckboxSpan.State.CHECKED -> "[ ]"
+            else -> "[X]"
+        }
 
         val replacement = OrgFormatter.checkboxSpanned(
             content, checkboxSpan.rawStart, checkboxSpan.rawEnd)

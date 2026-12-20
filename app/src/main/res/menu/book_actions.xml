@@ -4,9 +4,16 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <item
+        android:id="@+id/books_options_menu_item_widen_view"
+        android:icon="@drawable/ic_arrow_back"
+        app:showAsAction="always"
+        android:title="@string/widen_view"
+        android:visible="false"/>
+
+    <item
         android:id="@+id/books_options_menu_item_cycle_visibility"
         android:icon="@drawable/ic_unfold_more"
-        app:showAsAction="always"
+        app:showAsAction="ifRoom"
         android:title="@string/cycle_visibility"/>
 
     <item
@@ -26,6 +33,16 @@
         android:id="@+id/books_options_menu_book_preface"
         app:showAsAction="never"
         android:title="@string/edit_book_preface"/>
+
+    <item
+        android:id="@+id/books_options_menu_book_filetags"
+        app:showAsAction="never"
+        android:title="@string/file_tags"/>
+
+    <item
+        android:id="@+id/books_options_menu_book_closed_time"
+        app:showAsAction="never"
+        android:title="@string/closed_time"/>
 
     <!-- Title is updated depending on the number of notes in clipboard -->
     <item

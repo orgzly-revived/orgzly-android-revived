@@ -6,17 +6,25 @@ import android.content.SharedPreferences
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.annotation.StringRes
 import androidx.preference.*
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import com.orgzly.BuildConfig
 import com.orgzly.R
+import com.orgzly.android.App
 import com.orgzly.android.AppIntent
+import com.orgzly.android.calendar.CalendarWorker
 import com.orgzly.android.SharingShortcutsManager
+import com.orgzly.android.data.DataRepository
 import com.orgzly.android.git.SshKey
 import com.orgzly.android.prefs.*
 import com.orgzly.android.reminders.RemindersScheduler
+import com.orgzly.android.sync.AutoSyncScheduler
 import com.orgzly.android.ui.CommonActivity
 import com.orgzly.android.ui.NoteStates
+import com.orgzly.android.ui.capture.getDisplayName
 import com.orgzly.android.ui.dialogs.ShowSshKeyDialogFragment
 import com.orgzly.android.ui.notifications.Notifications
 import com.orgzly.android.ui.util.KeyboardUtils
@@ -28,6 +36,8 @@ import com.orgzly.android.util.LogUtils
 import com.orgzly.android.widgets.ListWidgetProvider
 import com.orgzly.android.ui.settings.exporting.SettingsExportFragment
 import com.orgzly.android.ui.settings.importing.SettingsImportFragment
+import androidx.core.graphics.toColorInt
+import javax.inject.Inject
 
 /**
  * Displays settings.
@@ -35,8 +45,12 @@ import com.orgzly.android.ui.settings.importing.SettingsImportFragment
 class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedPreferenceChangeListener {
     private var listener: Listener? = null
 
+    @Inject
+    lateinit var dataRepository: DataRepository
+
     override fun onAttach(context: Context) {
         super.onAttach(context)
+        App.appComponent.inject(this)
 
         listener = activity as Listener
     }
@@ -87,6 +101,13 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
         preference(R.string.pref_key_reload_getting_started)?.let {
             it.setOnPreferenceClickListener {
                 listener?.onGettingStartedNotebookReloadRequest()
+                true
+            }
+        }
+
+        preference(R.string.pref_key_widget_capture_template)?.let {
+            it.setOnPreferenceClickListener {
+                showWidgetCaptureTemplateDialog()
                 true
             }
         }
@@ -145,6 +166,37 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
         /* Update preferences which depend on multiple others. */
         updateRemindersScreen()
         updateWidgetScreen()
+        setupCalendarSyncSearchPreference()
+
+        findPreference<androidx.preference.Preference>("prefs_screen_capture_templates")?.setOnPreferenceClickListener {
+            listener?.onCaptureTemplatesRequest()
+            true
+        }
+    }
+
+    private fun setupCalendarSyncSearchPreference() {
+        val pref = preference(R.string.pref_key_calendar_sync_search) as? ListPreference ?: return
+
+        val entries = ArrayList<CharSequence>()
+        val entryValues = ArrayList<CharSequence>()
+
+        // Default option: all notes with scheduled/deadline
+        entries.add(getString(R.string.calendar_sync_search_all_notes))
+        entryValues.add("-1")
+
+        // Add saved searches
+        try {
+            val searches = dataRepository.getSavedSearches()
+            for (search in searches) {
+                entries.add(search.name)
+                entryValues.add(search.id.toString())
+            }
+        } catch (e: Exception) {
+            LogUtils.d(TAG, "Failed to load saved searches")
+        }
+
+        pref.entries = entries.toTypedArray()
+        pref.entryValues = entryValues.toTypedArray()
     }
 
     private fun setupVersionPreference() {
@@ -193,6 +245,10 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
                     NotePopupPreferenceFragment.getInstance(preference),
                     NotePopupPreferenceFragment.FRAGMENT_TAG)
 
+            is ColorPickerPreference ->
+                displayCustomPreferenceDialogFragment(
+                    ColorPickerDialogFragment.newInstance(preference.key),
+                    ColorPickerDialogFragment.FRAGMENT_TAG)
 
             else -> super.onDisplayPreferenceDialog(preference)
         }
@@ -212,6 +268,7 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
         super.onResume()
 
         listener?.onTitleChange(preferenceScreen?.title)
+        updateWidgetScreen()
 
         /* Start to listen for any preference changes. */
         PreferenceManager.getDefaultSharedPreferences(requireActivity())
@@ -324,7 +381,8 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             getString(R.string.pref_key_widget_font_size),
             getString(R.string.pref_key_widget_display_checkmarks),
             getString(R.string.pref_key_widget_display_book_name),
-            getString(R.string.pref_key_widget_update_frequency) -> {
+            getString(R.string.pref_key_widget_update_frequency),
+            getString(R.string.pref_key_widget_capture_template) -> {
                 val intent = Intent(context, ListWidgetProvider::class.java).apply {
                     action = AppIntent.ACTION_UPDATE_LAYOUT_LIST_WIDGET
                 }
@@ -370,6 +428,17 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
                 }
             }
 
+            // Scheduled sync
+            getString(R.string.pref_key_auto_sync_at_interval_enabled),
+            getString(R.string.pref_key_auto_sync_interval_in_mins) -> {
+                if (AppPreferences.scheduledSyncEnabled(context)) {
+                    AutoSyncScheduler.cancelAll(requireContext())
+                    AutoSyncScheduler.schedule(requireContext())
+                } else {
+                    AutoSyncScheduler.cancelAll(requireContext())
+                }
+            }
+
             // Display images inline enabled - request permission
             getString(R.string.pref_key_images_enabled) -> {
                 if (AppPreferences.imagesEnabled(context)) {
@@ -387,6 +456,31 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
                         AppPermissions.isGrantedOrRequest(
                             activity, AppPermissions.Usage.POST_NOTIFICATIONS)
                     }
+                }
+            }
+
+            // Calendar sync
+            getString(R.string.pref_key_calendar_sync_enable) -> {
+                if (AppPreferences.isCalendarSyncEnabled(requireContext())) {
+                    AppPermissions.isGrantedOrRequest(
+                        activity, AppPermissions.Usage.CALENDAR_SYNC)
+
+                    val calendarRequest = OneTimeWorkRequestBuilder<CalendarWorker>().build()
+                    WorkManager.getInstance(requireContext()).enqueue(calendarRequest)
+                } else {
+                    // Cleanup: Delete calendar if disabled
+                    val calendarRequest = OneTimeWorkRequestBuilder<CalendarWorker>()
+                        .setInputData(androidx.work.workDataOf(CalendarWorker.KEY_ACTION to CalendarWorker.ACTION_DELETE))
+                        .build()
+                    WorkManager.getInstance(requireContext()).enqueue(calendarRequest)
+                }
+            }
+
+            // Calendar color
+            getString(R.string.pref_key_calendar_color) -> {
+                if (AppPreferences.isCalendarSyncEnabled(requireContext())) {
+                    // Update calendar color when preference changes
+                    updateCalendarColorFromPreferences(requireContext())
                 }
             }
         }
@@ -438,6 +532,44 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             val opacityEnabled = (colorScheme as ListPreference).value != "dynamic"
             preference(R.string.pref_key_widget_opacity)?.isEnabled = opacityEnabled
         }
+
+        preference(R.string.pref_key_widget_capture_template)?.summary =
+            widgetCaptureTemplateSummary()
+    }
+
+    private fun showWidgetCaptureTemplateDialog() {
+        val templates = AppPreferences.captureTemplates(requireContext())
+        val defaultLabel = getString(R.string.widget_capture_template_default_note)
+        val selectedId = AppPreferences.widgetCaptureTemplateId(requireContext())
+        val labels = buildList {
+            add(defaultLabel)
+            addAll(templates.mapIndexed { index, template ->
+                template.getDisplayName(getString(R.string.capture_template_numbered, index + 1))
+            })
+        }.toTypedArray()
+        val checkedItem = templates.indexOfFirst { it.id == selectedId }
+            .let { if (it >= 0) it + 1 else 0 }
+
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.capture_template)
+            .setSingleChoiceItems(labels, checkedItem) { dialog, which ->
+                AppPreferences.widgetCaptureTemplateId(
+                    requireContext(),
+                    if (which == 0) null else templates[which - 1].id
+                )
+                updateWidgetScreen()
+                dialog.dismiss()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun widgetCaptureTemplateSummary(): String {
+        val selectedId = AppPreferences.widgetCaptureTemplateId(requireContext())
+        val selectedTemplate = AppPreferences.captureTemplates(requireContext())
+            .find { it.id == selectedId }
+        return selectedTemplate?.getDisplayName(getString(R.string.capture_template))
+            ?: getString(R.string.widget_capture_template_default_note)
     }
 
     /**
@@ -491,6 +623,7 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
         fun onWhatsNewDisplayRequest()
         fun onPreferenceScreen(resource: String)
         fun onTitleChange(title: CharSequence?)
+        fun onCaptureTemplatesRequest()
     }
 
     companion object {
@@ -526,6 +659,47 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
             fragment.arguments = args
 
             return fragment
+        }
+    }
+
+    private fun updateCalendarColorFromPreferences(context: Context) {
+        try {
+            val colorHex = AppPreferences.calendarColor(context)
+            val calendarColor = colorHex.toColorInt()
+            
+            // Get calendar ID
+            val projection = arrayOf(android.provider.CalendarContract.Calendars._ID)
+            val selection = "${android.provider.CalendarContract.Calendars.ACCOUNT_NAME} = ? AND ${android.provider.CalendarContract.Calendars.ACCOUNT_TYPE} = ?"
+            val selectionArgs = arrayOf("Orgzly", "com.orgzly.android")
+
+            context.contentResolver.query(
+                android.provider.CalendarContract.Calendars.CONTENT_URI,
+                projection,
+                selection,
+                selectionArgs,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val calendarId = cursor.getLong(0)
+                    
+                    // Update calendar color
+                    val values = android.content.ContentValues().apply {
+                        put(android.provider.CalendarContract.Calendars.CALENDAR_COLOR, calendarColor)
+                    }
+                    val uri = android.provider.CalendarContract.Calendars.CONTENT_URI
+                        .buildUpon()
+                        .appendQueryParameter(android.provider.CalendarContract.CALLER_IS_SYNCADAPTER, "true")
+                        .appendQueryParameter(android.provider.CalendarContract.Calendars.ACCOUNT_NAME, "Orgzly")
+                        .appendQueryParameter(android.provider.CalendarContract.Calendars.ACCOUNT_TYPE, "com.orgzly.android")
+                        .appendPath(calendarId.toString())
+                        .build()
+                    
+                    context.contentResolver.update(uri, values, null, null)
+                }
+            }
+        } catch (e: Exception) {
+            // Log error but don't crash
+            LogUtils.d(TAG, "Failed to update calendar color", e)
         }
     }
 }

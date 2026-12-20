@@ -331,14 +331,6 @@
         <item name="android:layout_gravity">center</item>
     </style>
 
-    <style name="WhatsNewNotice">
-        <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:textSize">16sp</item>
-        <item name="android:layout_marginTop">16dp</item>
-    </style>
-
     <style name="WhatsNewVersion">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
@@ -365,6 +357,8 @@
         <item name="android:background">?android:colorBackground</item>
 
         <!-- For FAB not to overlap with navigation bar -->
+        <!-- TODO: Replace with more elegant edge-to-edge solution
+        (making the books list visible beneath the bottom navigation bar) -->
         <item name="android:fitsSystemWindows">true</item>
     </style>
 
@@ -423,11 +417,14 @@
         <item name="android:src">@drawable/ic_add</item>
     </style>
 
+    <style name="Fab.Capture">
+        <item name="android:src">@drawable/ic_add</item>
+        <item name="fabSize">mini</item>
+    </style>
+
     <style name="Fab.JumpToEnd">
         <item name="android:layout_marginBottom">@dimen/fab_stack_spacing</item>
         <item name="android:src">@drawable/ic_arrow_downward_to_bottom</item>
-    </style>
-    <style name="JumpToEnd">
     </style>
 
 

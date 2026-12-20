@@ -1,19 +1,42 @@
 package com.orgzly.android.ui.notes.query
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
-import com.orgzly.android.data.DataRepository
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
 
-class QueryViewModelFactory(private val dataRepository: DataRepository) : ViewModelProvider.Factory {
+@AssistedFactory
+interface QueryViewModelFactory : ViewModelProvider.Factory {
 
-    override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        @Suppress("UNCHECKED_CAST")
-        return QueryViewModel(dataRepository) as T
-    }
+    fun create(
+        initialQuery: String,
+        @Assisted("isRawQuery") isRawQuery: Boolean,
+        @Assisted("forceHideRefineButton") forceHideRefineButton: Boolean,
+        owner: QueryViewModelOwner,
+        context: Context
+    ): QueryViewModel
 
     companion object {
-        fun forQuery(dataRepository: DataRepository): ViewModelProvider.Factory {
-            return QueryViewModelFactory(dataRepository)
+        fun provideFactory(
+            assistedFactory: QueryViewModelFactory,
+            initialQuery: String,
+            isRawQuery: Boolean,
+            forceHideRefineButton: Boolean,
+            owner: QueryViewModelOwner,
+            context: Context
+        ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                @Suppress("UNCHECKED_CAST")
+                return assistedFactory.create(
+                    initialQuery,
+                    isRawQuery,
+                    forceHideRefineButton,
+                    owner,
+                    context
+                ) as T
+            }
         }
     }
 }

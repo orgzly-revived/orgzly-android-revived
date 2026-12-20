@@ -7,22 +7,35 @@ import android.os.Bundle
 import android.os.Handler
 import android.util.Log
 import android.view.*
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import android.widget.ArrayAdapter
+import android.widget.MultiAutoCompleteTextView
+import androidx.appcompat.widget.SearchView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.orgzly.BuildConfig
 import com.orgzly.R
+import com.orgzly.android.App
 import com.orgzly.android.BookUtils
+import com.orgzly.android.data.LogDonePolicy
 import com.orgzly.android.db.NotesClipboard
 import com.orgzly.android.db.entity.Book
 import com.orgzly.android.db.entity.NoteView
 import com.orgzly.android.prefs.AppPreferences
+import com.orgzly.android.query.Condition
+import com.orgzly.org.utils.LogDone
+import com.orgzly.android.query.Query
+import com.orgzly.android.query.SimpleFilter
+import com.orgzly.android.query.user.InternalQueryBuilder
+import com.orgzly.android.query.user.SimpleFilterMapper
 import com.orgzly.android.sync.SyncRunner
 import com.orgzly.android.ui.CommonActivity
+import com.orgzly.android.ui.DisplayManager
 import com.orgzly.android.ui.NotePlace
 import com.orgzly.android.ui.Place
 import com.orgzly.android.ui.dialogs.TimestampDialogFragment
@@ -37,16 +50,23 @@ import com.orgzly.android.ui.notes.book.BookViewModel.Companion.APP_BAR_DEFAULT_
 import com.orgzly.android.ui.notes.book.BookViewModel.Companion.APP_BAR_SELECTION_MODE
 import com.orgzly.android.ui.notes.book.BookViewModel.Companion.APP_BAR_SELECTION_MOVE_MODE
 import com.orgzly.android.ui.refile.RefileFragment
+import com.orgzly.android.ui.capture.CaptureTemplate
+import com.orgzly.android.ui.capture.CaptureTemplateResolver
+import com.orgzly.android.ui.capture.getDisplayName
+import com.orgzly.android.ui.capture.normalizeHeadlinePath
 import com.orgzly.android.ui.settings.SettingsActivity
+import com.orgzly.android.ui.showSnackbar
 import com.orgzly.android.ui.util.ActivityUtils
 import com.orgzly.android.ui.util.setDecorFitsSystemWindowsForBottomToolbar
 import com.orgzly.android.ui.util.setup
 import com.orgzly.android.ui.util.styledAttributes
 import com.orgzly.android.util.LogUtils
+import com.orgzly.android.util.SpaceTokenizer
 import com.orgzly.databinding.FragmentBookBinding
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 import kotlin.math.abs
 
 enum class ScrollDirection {
@@ -74,7 +94,10 @@ class BookFragment :
 
     private lateinit var sharedMainActivityViewModel: SharedMainActivityViewModel
 
-    private lateinit var viewModel: BookViewModel
+    override lateinit var viewModel: BookViewModel
+
+    @Inject lateinit var simpleFilterMapper: SimpleFilterMapper
+    @Inject lateinit var queryBuilder: InternalQueryBuilder
 
     private var hideButtonJob: Job? = null
 
@@ -82,10 +105,6 @@ class BookFragment :
 
     override fun getAdapter(): BookAdapter? {
         return if (::viewAdapter.isInitialized) viewAdapter else null
-    }
-
-    override fun getCurrentListener(): NotesFragment.Listener? {
-        return listener
     }
 
     // TODO: Move to ViewModel
@@ -96,7 +115,11 @@ class BookFragment :
 
     private val appBarBackPressHandler = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
-            viewModel.appBar.handleOnBackPressed()
+            if (viewModel.isNarrowed()) {
+                viewModel.widenView()
+            } else {
+                viewModel.appBar.handleOnBackPressed()
+            }
         }
     }
 
@@ -111,6 +134,7 @@ class BookFragment :
 
     override fun onAttach(context: Context) {
         super.onAttach(context)
+        App.appComponent.inject(this)
 
         if (BuildConfig.LOG_DEBUG) LogUtils.d(TAG, context)
 
@@ -170,6 +194,11 @@ class BookFragment :
                     rv.findChildViewUnder(e1.x, e1.y)?.let { itemView ->
                         rv.findContainingViewHolder(itemView)?.let { vh ->
                             (vh as? NoteItemViewHolder)?.let {
+                                // Disable swipe popup for narrowed root note - tap-to-edit still works
+                                if (viewModel.isNarrowed() && vh.itemId == viewModel.narrowedNoteId.value) {
+                                    return@let
+                                }
+
                                 showPopupWindow(vh.itemId, NotePopup.Location.BOOK, direction, itemView, e1, e2) { noteId, buttonId ->
                                     handleActionItemClick(setOf(noteId), buttonId)
                                 }
@@ -208,11 +237,10 @@ class BookFragment :
 
             this.currentBook = book
 
-            viewAdapter.setPreface(book)
-
             if (notes != null) {
                 if (BuildConfig.LOG_DEBUG) LogUtils.d(TAG, "Submitting list")
-                viewAdapter.submitList(notes)
+
+                viewAdapter.submitList(notes, viewModel.levelOffset(notes))
 
                 val ids = notes.mapTo(hashSetOf()) { it.note.id }
 
@@ -223,29 +251,64 @@ class BookFragment :
                 scrollToNoteIfSet(arguments?.getLong(ARG_NOTE_ID, 0) ?: 0)
             }
 
+            viewAdapter.setPreface(book)
+
             setFlipperDisplayedChild(notes)
         })
 
         viewModel.refileRequestEvent.observeSingle(viewLifecycleOwner, Observer {
-            RefileFragment.getInstance(it.selected, it.count)
+            RefileFragment.getInstance(it.selected, it.count, it.titlePreview)
                     .show(childFragmentManager, RefileFragment.FRAGMENT_TAG)
         })
 
-        viewModel.notesDeleteRequest.observeSingle(viewLifecycleOwner, Observer { pair ->
-            val ids = pair.first
-            val count = pair.second
+        viewModel.notesDeleteRequest.observeSingle(viewLifecycleOwner, Observer { request ->
+            val ids = request.selected
+            val count = request.count
 
             val question = resources.getQuantityString(
                     R.plurals.delete_note_or_notes_with_count_question, count, count)
 
             dialog = MaterialAlertDialogBuilder(requireContext())
                     .setTitle(question)
+                    .setMessage(request.titlePreview?.ifBlank { getString(R.string.untitled_note) })
                     .setPositiveButton(R.string.delete) { _, _ ->
-                        listener?.onNotesDeleteRequest(mBookId, ids)
+                        viewModel.deleteNotes(ids)
                     }
                     .setNegativeButton(R.string.cancel) { _, _ -> }
                     .show()
         })
+
+        viewModel.events.observeSingle(viewLifecycleOwner) { event ->
+            val message = when (event) {
+                is BookEvent.ClipboardCut ->
+                    if (event.count == 0) {
+                        getString(R.string.no_notes_cut)
+                    } else {
+                        resources.getQuantityString(R.plurals.notes_cut, event.count, event.count)
+                    }
+
+                is BookEvent.ClipboardCopied ->
+                    if (event.count > 0) {
+                        resources.getQuantityString(R.plurals.notes_copied, event.count, event.count)
+                    } else {
+                        null
+                    }
+
+                is BookEvent.ClipboardPasted ->
+                    if (event.count > 0) {
+                        resources.getQuantityString(R.plurals.notes_pasted, event.count, event.count)
+                    } else {
+                        getString(R.string.no_notes_pasted)
+                    }
+            }
+
+            if (message != null) {
+                activity?.showSnackbar(message)
+            }
+
+            // Notes shown as cut have changed
+            viewAdapter.notifyDataSetChanged()
+        }
 
         viewModel.appBar.mode.observeSingle(viewLifecycleOwner) { mode ->
             when (mode) {
@@ -258,7 +321,20 @@ class BookFragment :
                     binding.fab.run {
                         if (currentBook != null) {
                             setOnClickListener {
-                                listener?.onNoteNewRequest(NotePlace(mBookId))
+                                val narrowedId = viewModel.narrowedNoteId.value
+                                val notePlace = if (narrowedId != null) {
+                                    NotePlace(mBookId, narrowedId, Place.UNDER)
+                                } else {
+                                    NotePlace(mBookId)
+                                }
+                                val bookName = currentBook?.name
+                                val templates = AppPreferences.captureTemplates(requireContext())
+                                    .filter { it.targetBook.isBlank() || it.targetBook == bookName }
+                                if (templates.isEmpty()) {
+                                    listener?.onNoteNewRequest(notePlace)
+                                } else {
+                                    showCaptureTemplateChooser(templates, notePlace)
+                                }
                             }
                             show()
                         } else {
@@ -268,7 +344,7 @@ class BookFragment :
 
                     sharedMainActivityViewModel.unlockDrawer()
 
-                    appBarBackPressHandler.isEnabled = false
+                    appBarBackPressHandler.isEnabled = viewModel.isNarrowed()
                 }
 
                 APP_BAR_SELECTION_MODE -> {
@@ -293,6 +369,13 @@ class BookFragment :
                     appBarBackPressHandler.isEnabled = true
                 }
             }
+        }
+
+        // Update widen button visibility and back handler when narrowed state changes
+        viewModel.narrowedNoteId.observe(viewLifecycleOwner) {
+            if (viewModel.appBar.mode.value != APP_BAR_DEFAULT_MODE) return@observe
+            binding.topToolbar.menu.findItem(R.id.books_options_menu_item_widen_view)?.isVisible = viewModel.isNarrowed()
+            appBarBackPressHandler.isEnabled = viewModel.isNarrowed()
         }
     }
 
@@ -359,6 +442,45 @@ class BookFragment :
         listener?.onNoteNewRequest(NotePlace(mBookId, noteId, place))
     }
 
+    private fun applyTemplateInBook(template: CaptureTemplate, contextualPlace: NotePlace) {
+        if (normalizeHeadlinePath(template.targetHeadline) != null) {
+            // Template has explicit headline — use the resolver (creates heading if missing)
+            val result = CaptureTemplateResolver.resolve(requireContext(), dataRepository, template)
+            if (result.warning == "notebook_not_found") {
+                Toast.makeText(
+                    requireContext(),
+                    getString(R.string.capture_template_target_book_not_found, template.targetBook),
+                    Toast.LENGTH_SHORT
+                ).show()
+                return
+            }
+            listener?.onNoteNewRequestWithTemplate(result.notePlace, template)
+        } else {
+            // No headline — use contextual placement (narrowed view or book root)
+            listener?.onNoteNewRequestWithTemplate(contextualPlace, template)
+        }
+    }
+
+    private fun showCaptureTemplateChooser(
+        templates: List<CaptureTemplate>,
+        notePlace: NotePlace
+    ) {
+        val items = (listOf(getString(R.string.new_note)) + templates.map {
+            it.getDisplayName(getString(R.string.capture_template))
+        }).toTypedArray()
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.select_capture_template)
+            .setItems(items) { _, index ->
+                if (index == 0) {
+                    listener?.onNoteNewRequest(notePlace)
+                } else {
+                    applyTemplateInBook(templates[index - 1], notePlace)
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
     private fun moveNotes(offset: Int) {
         /* Sanity check. Should not ever happen. */
         if (viewAdapter.getSelection().count == 0) {
@@ -366,7 +488,7 @@ class BookFragment :
             return
         }
 
-        listener?.onNotesMoveRequest(mBookId, viewAdapter.getSelection().getIds(), offset)
+        viewModel.moveNotes(viewAdapter.getSelection().getIds(), offset)
     }
 
     /**
@@ -376,7 +498,7 @@ class BookFragment :
     private fun pasteNotes(place: Place, noteId: Long) {
         viewAdapter.clearSelection()
 
-        listener?.onNotesPasteRequest(mBookId, noteId, place)
+        viewModel.pasteNotes(noteId, place)
     }
 
     fun scrollToNoteIfSet(noteId: Long) {
@@ -422,7 +544,7 @@ class BookFragment :
 
     @SuppressLint("ClickableViewAccessibility")
     private fun highlightScrolledToView(view: View) {
-        val selectionBgColor = view.context.styledAttributes(intArrayOf(R.attr.colorSurface)) { typedArray ->
+        val selectionBgColor = view.context.styledAttributes(intArrayOf(com.google.android.material.R.attr.colorSurface)) { typedArray ->
             typedArray.getColor(0, 0)
         }
 
@@ -446,6 +568,14 @@ class BookFragment :
     }
 
     override fun onNoteClick(view: View, position: Int, noteView: NoteView) {
+        // Disable selection on narrowed root note - opening for edit still works
+        if (viewModel.isNarrowed() && noteView.note.id == viewModel.narrowedNoteId.value) {
+            if (!AppPreferences.isReverseNoteClickAction(context) && viewAdapter.getSelection().count == 0) {
+                openNote(noteView.note.id)  // Allow edit in default mode when no selection
+            }
+            return
+        }
+
         if (!AppPreferences.isReverseNoteClickAction(context)) {
             if (viewAdapter.getSelection().count > 0) {
                 toggleNoteSelection(position, noteView)
@@ -458,6 +588,14 @@ class BookFragment :
     }
 
     override fun onNoteLongClick(view: View, position: Int, noteView: NoteView) {
+        // Disable selection on narrowed root note - opening for edit still works
+        if (viewModel.isNarrowed() && noteView.note.id == viewModel.narrowedNoteId.value) {
+            if (AppPreferences.isReverseNoteClickAction(context)) {
+                openNote(noteView.note.id)  // Allow edit
+            }
+            return
+        }
+
         if (!AppPreferences.isReverseNoteClickAction(context)) {
             toggleNoteSelection(position, noteView)
         } else {
@@ -486,6 +624,101 @@ class BookFragment :
         }
     }
 
+    private fun showFiletagsDialog() {
+        val book = currentBook ?: return
+
+        val view = layoutInflater.inflate(R.layout.dialog_filetags, null, false)
+        val input = view.findViewById<MultiAutoCompleteTextView>(R.id.filetags_input)
+
+        input.setTokenizer(SpaceTokenizer())
+
+        // Pre-fill with current filetags
+        book.filetags?.let { tags ->
+            if (tags.isNotEmpty()) {
+                input.setText(tags.toString())
+            }
+        }
+
+        // Set up autocomplete from all known tags
+        viewModel.tags.observe(viewLifecycleOwner) { tags ->
+            context?.let {
+                input.setAdapter(ArrayAdapter(it, R.layout.dropdown_item, tags))
+            }
+        }
+
+        dialog = MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.file_tags)
+            .setView(view)
+            .setPositiveButton(R.string.set) { _, _ ->
+                val newTagsText = input.text.toString().trim()
+                val newPreface = updateFiletagsInPreface(book.preface, newTagsText)
+                viewModel.updatePreface(newPreface)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun showClosedTimeDialog() {
+        val book = currentBook ?: return
+
+        val current = LogDonePolicy.fromPreface(book.preface)
+
+        // The picker cannot offer lognotedone, so it shows as "record" and is kept as it is.
+        val choices = arrayOf(
+            null,
+            if (current == LogDone.NOTE) LogDone.NOTE else LogDone.TIME,
+            LogDone.NONE)
+
+        val labels = arrayOf(
+            getString(R.string.closed_time_use_app_setting),
+            getString(R.string.closed_time_record),
+            getString(R.string.closed_time_do_not_record))
+
+        val checked = choices.indexOf(current)
+
+        var selected = checked
+
+        dialog = MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.closed_time)
+            .setSingleChoiceItems(labels, checked) { _, which -> selected = which }
+            .setPositiveButton(R.string.set) { _, _ ->
+                viewModel.updatePreface(
+                    LogDonePolicy.withLogDoneInPreface(book.preface, choices[selected]))
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun updateFiletagsInPreface(preface: String?, tagsText: String): String {
+        val filetagsLine = if (tagsText.isNotBlank()) {
+            val tags = tagsText.split("\\s+".toRegex()).filter { it.isNotBlank() }
+            "#+FILETAGS: :${tags.joinToString(":")}:"
+        } else {
+            null
+        }
+
+        if (preface.isNullOrBlank()) {
+            return filetagsLine ?: ""
+        }
+
+        val lines = preface.lines().toMutableList()
+        val existingIndex = lines.indexOfFirst {
+            it.trimStart().startsWith("#+FILETAGS:", ignoreCase = true)
+        }
+
+        if (existingIndex >= 0) {
+            if (filetagsLine != null) {
+                lines[existingIndex] = filetagsLine
+            } else {
+                lines.removeAt(existingIndex)
+            }
+        } else if (filetagsLine != null) {
+            lines.add(0, filetagsLine)
+        }
+
+        return lines.joinToString("\n")
+    }
+
     private fun topToolbarToDefault() {
         if (BuildConfig.LOG_DEBUG) LogUtils.d(TAG)
 
@@ -507,7 +740,12 @@ class BookFragment :
 
             if (currentBook == null) {
                 menu.removeItem(R.id.books_options_menu_book_preface)
+                menu.removeItem(R.id.books_options_menu_book_filetags)
+                menu.removeItem(R.id.books_options_menu_book_closed_time)
             }
+
+            // Show/hide widen button based on narrowed state
+            menu.findItem(R.id.books_options_menu_item_widen_view)?.isVisible = viewModel.isNarrowed()
 
             // Hide paste button if clipboard is empty, update title if not
             menu.findItem(R.id.book_actions_paste)?.apply {
@@ -529,7 +767,49 @@ class BookFragment :
                 true
             }
 
-            requireActivity().setupSearchView(menu)
+            val isAdvanced = AppPreferences.isDefaultToAdvancedQueryEnabled(requireContext())
+            val activity = requireActivity()
+            activity.setupSearchView(menu)
+            val searchItem = menu.findItem(R.id.search_view)
+            val searchView = searchItem.actionView as SearchView
+
+            searchView.setOnSearchClickListener {
+                searchView.layoutParams.width = ViewGroup.LayoutParams.MATCH_PARENT
+                if (isAdvanced) {
+                    val query = queryBuilder.build(Query(Condition.InBook(currentBook?.name ?: "")))
+                    searchView.setQuery("$query ", false)
+                }
+            }
+
+            searchView.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
+                override fun onQueryTextChange(str: String?): Boolean {
+                    return false
+                }
+
+                override fun onQueryTextSubmit(str: String): Boolean {
+                    // Close search
+                    searchItem.collapseActionView()
+                    DisplayManager.displayQuery(
+                        activity.supportFragmentManager,
+                        when (isAdvanced) {
+                            true -> str
+                            else -> queryBuilder.build(
+                                simpleFilterMapper.toQuery(
+                                    str,
+                                    SimpleFilter(
+                                        books = setOfNotNull(currentBook?.name)
+                                    )
+                                )
+                            )
+                        },
+                        null,
+                        true,
+                        true
+                    )
+
+                    return true
+                }
+            })
 
             setOnClickListener {
                 scrollToPosition(0)
@@ -691,13 +971,28 @@ class BookFragment :
                 viewModel.appBar.toMode(APP_BAR_DEFAULT_MODE)
             }
 
+            R.id.share_note -> {
+                shareNoteParts(ids, SharePart.NOTE)
+                viewModel.appBar.toMode(APP_BAR_DEFAULT_MODE)
+            }
+
+            R.id.share_title -> {
+                shareNoteParts(ids, SharePart.TITLE)
+                viewModel.appBar.toMode(APP_BAR_DEFAULT_MODE)
+            }
+
+            R.id.share_content -> {
+                shareNoteParts(ids, SharePart.CONTENT)
+                viewModel.appBar.toMode(APP_BAR_DEFAULT_MODE)
+            }
+
             R.id.cut -> {
-                listener?.onNotesCutRequest(mBookId, ids)
+                viewModel.cutNotes(ids)
                 viewModel.appBar.toMode(APP_BAR_DEFAULT_MODE)
             }
 
             R.id.copy -> {
-                listener?.onNotesCopyRequest(mBookId, ids)
+                viewModel.copyNotes(ids)
                 viewModel.appBar.toMode(APP_BAR_DEFAULT_MODE)
             }
 
@@ -727,40 +1022,41 @@ class BookFragment :
                 moveNotes(1)
 
             R.id.notes_action_move_left ->
-                listener?.onNotesPromoteRequest(ids)
+                viewModel.promoteNotes(ids)
 
             R.id.notes_action_move_right ->
-                listener?.onNotesDemoteRequest(ids)
+                viewModel.demoteNotes(ids)
 
             R.id.note_popup_set_state,
             R.id.state ->
-                listener?.let {
-                    openNoteStateDialog(it, ids, null)
-                }
+                openNoteStateDialog(ids, null)
 
             R.id.note_popup_toggle_state,
             R.id.toggle_state -> {
-                listener?.onStateToggleRequest(ids)
+                viewModel.toggleState(ids)
             }
 
             R.id.note_popup_clock_in,
             R.id.clock_in -> {
-                listener?.onClockIn(ids)
+                viewModel.clockIn(ids)
             }
 
             R.id.note_popup_clock_out,
             R.id.clock_out -> {
-                listener?.onClockOut(ids)
+                viewModel.clockOut(ids)
             }
 
             R.id.note_popup_clock_cancel,
             R.id.clock_cancel -> {
-                listener?.onClockCancel(ids)
+                viewModel.clockCancel(ids)
             }
 
             R.id.note_popup_focus,
             R.id.focus ->
                 listener?.onNoteFocusInBookRequest(ids.first())
+
+            R.id.note_popup_narrow ->
+                viewModel.narrowToSubtree(ids.first())
         }
     }
 
@@ -772,12 +1068,24 @@ class BookFragment :
                 viewModel.cycleVisibility()
             }
 
+            R.id.books_options_menu_item_widen_view -> {
+                viewModel.widenView()
+            }
+
             R.id.book_actions_paste -> {
                 pasteNotes(Place.UNDER, 0)
             }
 
             R.id.books_options_menu_book_preface -> {
                 onPrefaceClick()
+            }
+
+            R.id.books_options_menu_book_filetags -> {
+                showFiletagsDialog()
+            }
+
+            R.id.books_options_menu_book_closed_time -> {
+                showClosedTimeDialog()
             }
 
             R.id.keep_screen_on -> {
@@ -903,19 +1211,6 @@ class BookFragment :
 
     interface Listener : NotesFragment.Listener {
         fun onBookPrefaceEditRequest(book: Book)
-
-        fun onBookPrefaceUpdate(bookId: Long, preface: String)
-
-        fun onNotesDeleteRequest(bookId: Long, noteIds: Set<Long>)
-
-        fun onNotesCutRequest(bookId: Long, noteIds: Set<Long>)
-        fun onNotesCopyRequest(bookId: Long, noteIds: Set<Long>)
-        fun onNotesPasteRequest(bookId: Long, noteId: Long, place: Place)
-
-        fun onNotesPromoteRequest(noteIds: Set<Long>)
-        fun onNotesDemoteRequest(noteIds: Set<Long>)
-
-        fun onNotesMoveRequest(bookId: Long, noteIds: Set<Long>, offset: Int)
     }
 
     companion object {

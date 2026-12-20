@@ -1,1 +1,1 @@
-org-mode formatında not almak ve yapılacaklar listelerini yönetmek için genel uygulama
+org-mode biçiminde not almak ve yapılacaklar listelerini yönetmek için kullanılan özetleyici

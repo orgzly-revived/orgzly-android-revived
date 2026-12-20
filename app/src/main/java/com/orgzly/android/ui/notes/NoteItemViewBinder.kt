@@ -9,8 +9,10 @@ import androidx.annotation.ColorInt
 import androidx.constraintlayout.widget.ConstraintLayout
 import com.orgzly.R
 import com.orgzly.android.App
+import com.orgzly.android.db.NotesClipboard
 import com.orgzly.android.db.entity.Note
 import com.orgzly.android.db.entity.NoteView
+import com.orgzly.android.db.entity.toList
 import com.orgzly.android.prefs.AppPreferences
 import com.orgzly.android.ui.TimeType
 import com.orgzly.android.ui.util.TitleGenerator
@@ -29,6 +31,9 @@ class NoteItemViewBinder(private val context: Context, private val inBook: Boole
     private val titleGenerator: TitleGenerator
 
     private val userTimeFormatter: UserTimeFormatter
+
+    // Level offset for narrowing - null when not narrowed, offset value when narrowed
+    var levelOffset: Int? = null
 
     init {
 
@@ -181,13 +186,14 @@ class NoteItemViewBinder(private val context: Context, private val inBook: Boole
     /** Set alpha for done and archived items. */
     private fun setupAlpha(holder: NoteItemViewHolder, noteView: NoteView) {
         val state = noteView.note.state
-        val tags = noteView.note.getTagsList()
+        val tags = noteView.note.tags.toList()
         val inheritedTags = noteView.getInheritedTagsList()
 
         val isDone = state != null && AppPreferences.doneKeywordsSet(context).contains(state)
         val isArchived = tags.contains(ARCHIVE_TAG) || inheritedTags.contains(ARCHIVE_TAG)
+        val isCut = NotesClipboard.cutNoteIds().contains(noteView.note.id)
 
-        val alphaValue = if (isDone || isArchived) {
+        val alphaValue = if (isDone || isArchived || isCut) {
             0.45f
         } else {
             1.0f
@@ -216,11 +222,17 @@ class NoteItemViewBinder(private val context: Context, private val inBook: Boole
 
     /**
      * Set indentation views, depending on note level.
+     * When narrowed, levelOffset hides parent indentation so narrowed note appears as root.
      */
     private fun setupIndent(holder: NoteItemViewHolder, note: Note) {
         val container = holder.binding.itemHeadIndentContainer
 
-        val level = if (inBook) note.position.level - 1 else 0
+        // Ensure level is never negative
+        val level = if (inBook) {
+            maxOf(0, note.position.level - 1 - (levelOffset ?: 0))
+        } else {
+            0
+        }
 
         when {
             container.childCount < level -> { // More levels needed
@@ -230,7 +242,7 @@ class NoteItemViewBinder(private val context: Context, private val inBook: Boole
                 }
 
                 // Inflate the rest
-                for (i in container.childCount + 1..level) {
+                (container.childCount + 1..level).forEach { i ->
                     View.inflate(container.context, R.layout.indent, container)
                 }
             }
@@ -464,10 +476,10 @@ class NoteItemViewBinder(private val context: Context, private val inBook: Boole
 
 
     private data class Attrs(
-        @ColorInt val todoColor: Int,
-        @ColorInt val doneColor: Int,
+        @param:ColorInt val todoColor: Int,
+        @param:ColorInt val doneColor: Int,
         val postTitleTextSize: Int,
-        @ColorInt val postTitleTextColor: Int
+        @param:ColorInt val postTitleTextColor: Int
     ) {
         companion object {
             @SuppressWarnings("ResourceType")

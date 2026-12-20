@@ -11,6 +11,13 @@
         app:showAsAction="always" />
 
     <item
+        android:id="@+id/insert_inline_timestamp"
+        android:title="@string/insert_timestamp"
+        android:icon="@drawable/ic_today"
+        android:visible="false"
+        app:showAsAction="ifRoom" />
+
+    <item
         android:id="@+id/clock"
         android:icon="@drawable/ic_hourglass_empty"
         app:showAsAction="never"
@@ -66,6 +73,30 @@
         android:icon="@drawable/ic_delete"
         app:showAsAction="never"
         android:title="@string/delete" />
+
+    <item
+        android:id="@+id/share"
+        android:icon="@drawable/ic_share"
+        app:showAsAction="never"
+        android:title="@string/share">
+
+        <menu>
+            <item
+                android:id="@+id/share_note"
+                android:icon="@drawable/ic_notes"
+                android:title="@string/share_note"/>
+
+            <item
+                android:id="@+id/share_title"
+                android:icon="@drawable/ic_title"
+                android:title="@string/share_title"/>
+
+            <item
+                android:id="@+id/share_content"
+                android:icon="@drawable/ic_article"
+                android:title="@string/share_content"/>
+        </menu>
+    </item>
 
     <item
         android:id="@+id/sync"

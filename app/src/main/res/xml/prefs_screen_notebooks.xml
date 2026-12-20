@@ -180,6 +180,12 @@
             android:defaultValue="@bool/pref_default_drawers_folded"/>
 
         <SwitchPreference
+            android:key="@string/pref_key_log_done"
+            android:title="@string/log_done"
+            android:summary="@string/log_done_summary"
+            android:defaultValue="@bool/pref_default_log_done"/>
+
+        <SwitchPreference
             android:key="@string/pref_key_log_on_time_shift"
             android:title="@string/log_on_time_shift"
             android:summary="@string/log_on_time_shift_summary"
@@ -223,6 +229,12 @@
             android:maxLines="1"
             app:useSimpleSummaryProvider="true"/>
 
+        <SwitchPreference
+            android:key="@string/pref_key_save_checkbox_changes_immediately"
+            android:title="@string/save_checkbox_changes_immediately"
+            android:summary="@string/save_checkbox_changes_immediately_summary"
+            android:defaultValue="@bool/pref_default_save_checkbox_changes_immediately"/>
+
     </PreferenceCategory>
 
     <PreferenceCategory android:title="@string/prefs_title_new_note">
@@ -249,6 +261,24 @@
             android:title="@string/add_id_property"
             android:summary="@string/populate_the_id_property"
             android:defaultValue="@bool/pref_default_is_new_note_prepend"/>
+
+        <ListPreference
+            android:key="@string/pref_key_shared_text_placement"
+            android:title="@string/placement_of_shared_text"
+            android:entries="@array/shared_text_placement_options"
+            android:entryValues="@array/shared_text_placement_option_values"
+            android:defaultValue="@string/pref_default_shared_text_placement"
+            app:useSimpleSummaryProvider="true"/>
+
+        <SwitchPreference
+            android:key="@string/pref_key_create_org_links_from_shared_links"
+            android:title="@string/create_org_links_from_shared_links"
+            android:defaultValue="@bool/pref_default_create_org_links_from_shared_links" />
+
+        <androidx.preference.Preference
+            android:title="@string/capture_templates"
+            android:summary="@string/capture_templates_summary"
+            android:key="prefs_screen_capture_templates"/>
     </PreferenceCategory>
 
     <PreferenceCategory android:title="@string/images">

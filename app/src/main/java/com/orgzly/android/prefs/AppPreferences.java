@@ -5,7 +5,7 @@ import static androidx.preference.PreferenceManager.getDefaultSharedPreferences;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.net.Uri;
-import android.os.Environment;
+import android.util.Log;
 
 import androidx.annotation.StringRes;
 
@@ -14,6 +14,7 @@ import com.google.gson.JsonElement;
 import com.orgzly.R;
 import com.orgzly.android.App;
 import com.orgzly.android.LocalStorage;
+import com.orgzly.BuildConfig;
 import com.orgzly.org.OrgStatesWorkflow;
 
 import org.eclipse.jgit.transport.URIish;
@@ -297,6 +298,18 @@ public class AppPreferences {
                 context.getResources().getBoolean(R.bool.pref_default_ongoing_notification));
     }
 
+    public static boolean scheduledSyncEnabled(Context context) {
+        return getDefaultSharedPreferences(context).getBoolean(
+                context.getResources().getString(R.string.pref_key_auto_sync_at_interval_enabled),
+                context.getResources().getBoolean(R.bool.pref_default_auto_sync_at_interval_enabled));
+    }
+
+    public static String scheduledSyncIntervalInMins(Context context) {
+        return getDefaultSharedPreferences(context).getString(
+                context.getResources().getString(R.string.pref_key_auto_sync_interval_in_mins),
+                context.getResources().getString(R.string.pref_default_auto_sync_interval_in_mins));
+    }
+
     public static String ongoingNotificationPriority(Context context) {
         return getDefaultSharedPreferences(context).getString(
                 context.getResources().getString(R.string.pref_key_ongoing_notification_priority),
@@ -422,6 +435,12 @@ public class AppPreferences {
                 context.getResources().getBoolean(R.bool.pref_default_show_sync_notifications));
     }
 
+    public static boolean isCalendarSyncEnabled(Context context) {
+        return getDefaultSharedPreferences(context).getBoolean(
+                context.getResources().getString(R.string.pref_key_calendar_sync_enable),
+                context.getResources().getBoolean(R.bool.pref_default_calendar_sync_enable));
+    }
+
     public static String colorTheme(Context context) {
         return getDefaultSharedPreferences(context).getString(
                 context.getResources().getString(R.string.pref_key_color_theme),
@@ -453,6 +472,23 @@ public class AppPreferences {
     public static void darkColorScheme(Context context, String value) {
         String key = context.getResources().getString(R.string.pref_key_dark_color_scheme);
         getDefaultSharedPreferences(context).edit().putString(key, value).apply();
+    }
+
+    public static String calendarColor(Context context) {
+        return getDefaultSharedPreferences(context).getString(
+                context.getResources().getString(R.string.pref_key_calendar_color),
+                context.getResources().getString(R.string.pref_default_calendar_color));
+    }
+
+    public static void calendarColor(Context context, String value) {
+        String key = context.getResources().getString(R.string.pref_key_calendar_color);
+        getDefaultSharedPreferences(context).edit().putString(key, value).apply();
+    }
+
+    public static long calendarSyncSearchId(Context context) {
+        return Long.parseLong(getDefaultSharedPreferences(context).getString(
+                context.getResources().getString(R.string.pref_key_calendar_sync_search),
+                context.getResources().getString(R.string.pref_default_calendar_sync_search)));
     }
 
     public static boolean ignoreSystemLocale(Context context) {
@@ -721,6 +757,36 @@ public class AppPreferences {
     }
 
     /*
+     * Record CLOSED time when a note is marked as done
+     */
+
+    public static boolean logDone(Context context) {
+        return getDefaultSharedPreferences(context).getBoolean(
+                context.getResources().getString(R.string.pref_key_log_done),
+                context.getResources().getBoolean(R.bool.pref_default_log_done));
+    }
+
+    public static void logDone(Context context, boolean value) {
+        String key = context.getResources().getString(R.string.pref_key_log_done);
+        getDefaultSharedPreferences(context).edit().putBoolean(key, value).apply();
+    }
+
+    /*
+     * Save checkbox toggles immediately, in the single note view
+     */
+
+    public static boolean saveCheckboxChangesImmediately(Context context) {
+        return getDefaultSharedPreferences(context).getBoolean(
+                context.getResources().getString(R.string.pref_key_save_checkbox_changes_immediately),
+                context.getResources().getBoolean(R.bool.pref_default_save_checkbox_changes_immediately));
+    }
+
+    public static void saveCheckboxChangesImmediately(Context context, boolean value) {
+        String key = context.getResources().getString(R.string.pref_key_save_checkbox_changes_immediately);
+        getDefaultSharedPreferences(context).edit().putBoolean(key, value).apply();
+    }
+
+    /*
      * Log on time shift
      */
 
@@ -770,6 +836,9 @@ public class AppPreferences {
      * Allow inlining images
      */
     public static boolean imagesEnabled(Context context) {
+        if (!BuildConfig.IS_EXTERNAL_FILES_ACCESS_ALLOWED) {
+            return false;
+        }
         return getDefaultSharedPreferences(context).getBoolean(
                 context.getResources().getString(R.string.pref_key_images_enabled),
                 context.getResources().getBoolean(R.bool.pref_default_images_enabled));
@@ -895,6 +964,40 @@ public class AppPreferences {
     }
 
     /*
+     * Group scheduled tasks with today in agenda
+     */
+
+    public static boolean groupScheduledWithTodayInAgenda(Context context) {
+        return getDefaultSharedPreferences(context).getBoolean(
+                context.getResources().getString(R.string.pref_key_group_scheduled_with_today),
+                context.getResources().getBoolean(R.bool.pref_default_group_scheduled_with_today));
+    }
+
+    public static int calendarTextSize(Context context) {
+        return Integer.parseInt(getDefaultSharedPreferences(context).getString(
+                context.getResources().getString(R.string.pref_key_calendar_month_text_size),
+                context.getResources().getString(R.string.pref_default_calendar_month_text_size)));
+    }
+
+    public static boolean calendarShowBookName(Context context) {
+        return getDefaultSharedPreferences(context).getBoolean(
+                context.getResources().getString(R.string.pref_key_calendar_show_book_name),
+                context.getResources().getBoolean(R.bool.pref_default_calendar_show_book_name));
+    }
+
+    public static String calendarDefaultView(Context context) {
+        return getDefaultSharedPreferences(context).getString(
+                context.getResources().getString(R.string.pref_key_calendar_default_view),
+                context.getResources().getString(R.string.pref_default_calendar_default_view));
+    }
+
+    public static void groupScheduledWithTodayInAgenda(Context context, boolean value) {
+        getDefaultSharedPreferences(context).edit().putBoolean(
+                context.getResources().getString(R.string.pref_key_group_scheduled_with_today),
+                value).apply();
+    }
+
+    /*
      * Widget
      */
 
@@ -942,6 +1045,32 @@ public class AppPreferences {
         return getDefaultSharedPreferences(context).getBoolean(
                 context.getResources().getString(R.string.pref_key_widget_display_book_name),
                 context.getResources().getBoolean(R.bool.pref_default_widget_display_book_name));
+    }
+
+    @Nullable
+    public static String widgetCaptureTemplateId(Context context) {
+        String key = context.getResources().getString(R.string.pref_key_widget_capture_template);
+        String id = getDefaultSharedPreferences(context).getString(key, null);
+        if (id == null || id.isEmpty()) {
+            return null;
+        }
+
+        for (com.orgzly.android.ui.capture.CaptureTemplate template : captureTemplates(context)) {
+            if (id.equals(template.getId())) {
+                return id;
+            }
+        }
+
+        return null;
+    }
+
+    public static void widgetCaptureTemplateId(Context context, @Nullable String value) {
+        String key = context.getResources().getString(R.string.pref_key_widget_capture_template);
+        if (value == null || value.isEmpty()) {
+            getDefaultSharedPreferences(context).edit().remove(key).apply();
+        } else {
+            getDefaultSharedPreferences(context).edit().putString(key, value).apply();
+        }
     }
 
     /*
@@ -1001,9 +1130,24 @@ public class AppPreferences {
     public static void gitIsEnabled(Context context, Boolean value) {
         getDefaultSharedPreferences(context).edit().putBoolean(context.getResources().getString(R.string.pref_key_git_is_enabled), value).apply();
     }
+
+    public static boolean singleDocumentIsEnabled(Context context) {
+        return getDefaultSharedPreferences(context).getBoolean(
+                context.getResources().getString(R.string.pref_key_single_document_is_enabled),
+                context.getResources().getBoolean(R.bool.pref_default_single_document_is_enabled));
+    }
+
+    // Added for test purposes
+    public static void singleDocumentIsEnabled(Context context, Boolean value) {
+        String key = context.getResources().getString(R.string.pref_key_single_document_is_enabled);
+        getDefaultSharedPreferences(context).edit().putBoolean(key, value).apply();
+    }
     
     public static String defaultRepositoryStorageDirectory(Context context) {
-        File path = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+        // Use app-specific external storage to avoid EPERM from FUSE on public external storage
+        // (Android 11+ FUSE layer for public dirs doesn't support O_EXCL used by JGit)
+        File externalFilesDir = context.getExternalFilesDir(null);
+        File path = externalFilesDir != null ? externalFilesDir : context.getFilesDir();
         return getStringFromSelector(
                 context, R.string.pref_key_git_default_repository_directory, path.toString());
     }
@@ -1067,6 +1211,18 @@ public class AppPreferences {
     public static long lastSuccessfulSyncTime(Context context) {
         String key = context.getResources().getString(R.string.pref_key_last_successful_sync_time);
         return getStateSharedPreferences(context).getLong(key, 0L);
+    }
+
+    /*
+     * Last choice of active/inactive inline timestamp
+     */
+    public static void lastInlineTimestampWasActive(Context context, boolean value) {
+        String key = context.getResources().getString(R.string.pref_key_last_inline_timestamp_was_active);
+        getStateSharedPreferences(context).edit().putBoolean(key, value).apply();
+    }
+    public static boolean lastInlineTimestampWasActive(Context context) {
+        String key = context.getResources().getString(R.string.pref_key_last_inline_timestamp_was_active);
+        return getStateSharedPreferences(context).getBoolean(key, false);
     }
 
     /*
@@ -1195,6 +1351,59 @@ public class AppPreferences {
         getDefaultSharedPreferences(context).edit().putString(key, value).apply();
     }
 
+    public static Boolean isDefaultToAdvancedQueryEnabled(Context context) {
+        return getDefaultSharedPreferences(context).getBoolean(
+            context.getResources().getString(R.string.pref_key_default_advanced_search),
+            context.getResources().getBoolean(R.bool.pref_default_default_advanced_search)
+        );
+    }
+
+    public static void setDefaultToAdvancedQueryEnabled(Context context, boolean value) {
+        getDefaultSharedPreferences(context).edit().putBoolean(
+                context.getResources().getString(R.string.pref_key_default_advanced_search),
+                value
+        ).apply();
+    }
+
+    /*
+     * Where to put incoming shared text in new note
+     */
+
+    public static String sharedTextPlacement(Context context) {
+        return getDefaultSharedPreferences(context).getString(
+                context.getResources().getString(R.string.pref_key_shared_text_placement),
+                context.getResources().getString(R.string.pref_default_shared_text_placement));
+    }
+
+    // Added for test purposes
+    public static void sharedTextPlacement(Context context, String value) {
+        String key = context.getResources().getString(R.string.pref_key_shared_text_placement);
+        getDefaultSharedPreferences(context).edit().putString(key, value).apply();
+    }
+
+    public static Boolean createOrgLinksFromSharedLinks(Context context) {
+        return getDefaultSharedPreferences(context).getBoolean(
+                context.getResources().getString(R.string.pref_key_create_org_links_from_shared_links),
+                context.getResources().getBoolean(R.bool.pref_default_create_org_links_from_shared_links));
+    }
+
+    public static void showSearchAction(Context context, Boolean value) {
+        String key = context.getResources().getString(R.string.pref_key_show_search_action_books);
+        getDefaultSharedPreferences(context).edit().putBoolean(key, value).apply();
+    }
+
+    public static Boolean showSearchAction(Context context) {
+        return getDefaultSharedPreferences(context).getBoolean(
+                context.getResources().getString(R.string.pref_key_show_search_action_books),
+                context.getResources().getBoolean(R.bool.pref_default_show_search_action_books));
+    }
+
+    // Added for test purposes
+    public static void createOrgLinksFromSharedLinks(Context context, Boolean value) {
+        String key = context.getResources().getString(R.string.pref_key_create_org_links_from_shared_links);
+        getDefaultSharedPreferences(context).edit().putBoolean(key, value).apply();
+    }
+
     /*
      * Repository properties map
      */
@@ -1272,5 +1481,34 @@ public class AppPreferences {
      */
     private static String repoPropsMapKeyPrefix(long id) {
         return "id-" + id + "-";
+    }
+
+    /* Capture templates - stored as JSON array */
+    public static List<com.orgzly.android.ui.capture.CaptureTemplate> captureTemplates(Context context) {
+        String key = context.getResources().getString(R.string.pref_key_capture_templates);
+        SharedPreferences prefs = getDefaultSharedPreferences(context);
+        String json = prefs.getString(key, "[]");
+
+        // Templates saved by minified 1.23.x builds use R8's field names; rewrite them once.
+        String migrated = com.orgzly.android.ui.capture.CaptureTemplateKt.migrateLegacyCaptureTemplatesJson(json);
+        if (migrated != null) {
+            prefs.edit().putString(key, migrated).apply();
+            json = migrated;
+        }
+
+        com.google.gson.reflect.TypeToken<List<com.orgzly.android.ui.capture.CaptureTemplate>> typeToken =
+            new com.google.gson.reflect.TypeToken<List<com.orgzly.android.ui.capture.CaptureTemplate>>(){};
+        try {
+            List<com.orgzly.android.ui.capture.CaptureTemplate> result = new Gson().fromJson(json, typeToken.getType());
+            return result != null ? result : new ArrayList<>();
+        } catch (Exception e) {
+            Log.e("AppPreferences", "Failed to parse capture templates JSON", e);
+            return new ArrayList<>();
+        }
+    }
+
+    public static void setCaptureTemplates(Context context, List<com.orgzly.android.ui.capture.CaptureTemplate> templates) {
+        String json = new Gson().toJson(templates);
+        getDefaultSharedPreferences(context).edit().putString(context.getResources().getString(R.string.pref_key_capture_templates), json).apply();
     }
 }

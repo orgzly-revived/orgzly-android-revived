@@ -3,7 +3,6 @@ package com.orgzly.android.ui.note
 import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM
@@ -17,11 +16,12 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
+import android.widget.AutoCompleteTextView
 import android.widget.EditText
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
+import androidx.core.net.toUri
 import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModelProvider
@@ -30,6 +30,7 @@ import com.orgzly.BuildConfig
 import com.orgzly.R
 import com.orgzly.android.App
 import com.orgzly.android.BookUtils
+import com.orgzly.android.NotesOrgExporter
 import com.orgzly.android.data.DataRepository
 import com.orgzly.android.db.entity.BookView
 import com.orgzly.android.db.entity.Note
@@ -57,9 +58,10 @@ import com.orgzly.android.ui.util.goneIf
 import com.orgzly.android.ui.util.goneUnless
 import com.orgzly.android.ui.util.invisibleIf
 import com.orgzly.android.ui.util.invisibleUnless
+import com.orgzly.android.ui.views.richtext.RichText
+import com.orgzly.android.ui.views.richtext.RichTextEdit
 import com.orgzly.android.util.LogUtils
 import com.orgzly.android.util.OrgFormatter
-import com.orgzly.android.util.SpaceTokenizer
 import com.orgzly.android.util.UserTimeFormatter
 import com.orgzly.databinding.FragmentNoteBinding
 import com.orgzly.org.OrgProperties
@@ -72,7 +74,7 @@ import javax.inject.Inject
 /**
  * Note editor.
  */
-class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFragment.OnDateTimeSetListener, DrawerItem {
+class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFragment.OnDateTimeSetListener, DrawerItem, RichText.OnModeChangeListener {
 
     private lateinit var binding: FragmentNoteBinding
 
@@ -87,11 +89,19 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
 
     private var dialog: AlertDialog? = null
 
+    private var tagsPopup: NoteTagsPopup? = null
+
+    private var knownTags: List<String> = emptyList()
+
     private lateinit var sharedMainActivityViewModel: SharedMainActivityViewModel
 
     private val userCancelBackPressHandler = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
-            userCancel()
+            if (tagsPopup?.isShowing == true) {
+                tagsPopup?.dismiss()
+            } else {
+                userCancel()
+            }
         }
     }
 
@@ -126,8 +136,16 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
             // Initial values when sharing
             val title = args.getString(ARG_TITLE)
             val content = args.getString(ARG_CONTENT)
+            val payload = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                args.getParcelable(ARG_PAYLOAD, NotePayload::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                args.getParcelable(ARG_PAYLOAD) as? NotePayload
+            }
 
-            return NoteInitialData(bookId, noteId, place, title, content)
+            val focusTitle = args.getBoolean(ARG_FOCUS_TITLE, false)
+
+            return NoteInitialData(bookId, noteId, place, title, content, payload, focusTitle)
         }
     }
 
@@ -138,12 +156,11 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
 
         val noteInitialData = noteInitialDataFromArguments()
 
-        sharedMainActivityViewModel = ViewModelProvider(requireActivity())
-            .get(SharedMainActivityViewModel::class.java)
+        sharedMainActivityViewModel = ViewModelProvider(requireActivity())[SharedMainActivityViewModel::class.java]
 
         val factory = NoteViewModelFactory.getInstance(dataRepository, noteInitialData)
 
-        viewModel = ViewModelProvider(this, factory).get(NoteViewModel::class.java)
+        viewModel = ViewModelProvider(this, factory)[NoteViewModel::class.java]
 
         requireActivity().onBackPressedDispatcher.addCallback(this, userCancelBackPressHandler)
     }
@@ -182,25 +199,13 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
             binding.locationContainer.visibility = View.GONE
         }
 
-
-        // Hide remove button if there are no tags
-        binding.tagsButton.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
-
-            override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
-                binding.tagsRemove.goneIf(TextUtils.isEmpty(binding.tagsButton.text))
-            }
-
-            override fun afterTextChanged(s: Editable) {}
-        })
-
-        binding.tagsMenu.setOnClickListener {
-            binding.tagsButton.showDropDown()
+        binding.tagsButton.setOnClickListener { showTagsMenu() }
+        binding.tagsContainer.setOnClickListener { showTagsMenu() }
+        binding.tagsRemove.setOnClickListener {
+            viewModel.updatePayloadTags(emptyList())
+            setTagsView(emptyList())
         }
-
-        binding.tagsRemove.setOnClickListener(this)
-
-        setupTagsViewAdapter()
+        setupKnownTags()
 
         binding.priorityButton.setOnClickListener(this)
         binding.priorityRemove.setOnClickListener(this)
@@ -223,7 +228,7 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
 
         binding.content.setOnUserTextChangeListener { str ->
             binding.content.setSourceText(str)
-
+            viewModel.onUserContentChange(str)
         }
 
         /*
@@ -255,6 +260,16 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
         }
 
         setContentFoldState(AppPreferences.isNoteContentFolded(context))
+        binding.content.setOnModeChangeListener(this)
+        binding.title.setOnModeChangeListener(this)
+    }
+
+    // Show/hide "insert timestamp" button
+    override fun onEditMode() {
+        binding.topToolbar.menu.findItem(R.id.insert_inline_timestamp).isVisible = true
+    }
+    override fun onViewMode() {
+        binding.topToolbar.menu.findItem(R.id.insert_inline_timestamp).isVisible = false
     }
 
     private fun topToolbarToViewMode() {
@@ -264,10 +279,18 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
 
             ActivityUtils.keepScreenOnUpdateMenuItem(activity, menu)
 
-            setNavigationIcon(R.drawable.ic_menu)
+            if (activity is ShareActivity) {
+                setNavigationIcon(R.drawable.ic_close)
 
-            setNavigationOnClickListener {
-                sharedMainActivityViewModel.openDrawer()
+                setNavigationOnClickListener {
+                    userCancel()
+                }
+            } else {
+                setNavigationIcon(R.drawable.ic_menu)
+
+                setNavigationOnClickListener {
+                    sharedMainActivityViewModel.openDrawer()
+                }
             }
 
             if (viewModel.notePayload == null) {
@@ -276,9 +299,10 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
                 updateMenuMetadataItemVisibility(menu)
             }
 
-            /* Newly created note cannot be deleted. */
+            /* Newly created note cannot be deleted or shared. */
             if (viewModel.isNew()) {
                 menu.removeItem(R.id.delete)
+                menu.removeItem(R.id.share)
             }
 
             setOnMenuItemClickListener { menuItem ->
@@ -306,6 +330,7 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
         menu.removeItem(R.id.done)
         menu.removeItem(R.id.metadata)
         menu.removeItem(R.id.delete)
+        menu.removeItem(R.id.share)
     }
 
     private fun handleActionItemClick(menuItem: MenuItem): Boolean {
@@ -358,6 +383,18 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
                 userDelete()
             }
 
+            R.id.share_note -> {
+                shareNotePart(SharePart.NOTE)
+            }
+
+            R.id.share_title -> {
+                shareNotePart(SharePart.TITLE)
+            }
+
+            R.id.share_content -> {
+                shareNotePart(SharePart.CONTENT)
+            }
+
             R.id.sync -> {
                 SyncRunner.startSync()
             }
@@ -367,10 +404,27 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
             }
 
             R.id.sort_note -> {
-                val contentLines = binding.content.getSourceText()?.toString()?.split("\n");
-                Collections.sort(contentLines)
+                val contentLines = binding.content.getSourceText()?.toString()?.split("\n")
+                if (contentLines != null) {
+                    Collections.sort(contentLines)
+                }
                 val newContent = contentLines?.joinToString("\n")
                 binding.content.setSourceText(newContent)
+            }
+
+            R.id.insert_inline_timestamp -> {
+                // The current view can only be content_edit or title_edit
+                val originViewId = if (binding.content.isBeingEdited()) {
+                    R.id.content_edit
+                } else {
+                    R.id.title_edit
+                }
+                TimestampDialogFragment.getInstance(
+                    originViewId,
+                    TimeType.EVENT,
+                    emptySet(),
+                    null)
+                    .show(childFragmentManager, TimestampDialogFragment.FRAGMENT_TAG)
             }
         }
 
@@ -405,7 +459,7 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
             listener?.onNoteUpdated(note)
         })
 
-        viewModel.noteDeletedEvent.observeSingle(viewLifecycleOwner, Observer { count ->
+        viewModel.noteDeletedEvent.observeSingle(viewLifecycleOwner) { count ->
             (activity as? MainActivity)?.popBackStackAndCloseKeyboard()
 
             val message = if (count == 0) {
@@ -415,35 +469,33 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
             }
 
             activity?.showSnackbar(message)
-        })
+        }
 
-        viewModel.noteDeleteRequest.observeSingle(viewLifecycleOwner, Observer { count ->
+        viewModel.noteDeleteRequest.observeSingle(viewLifecycleOwner) { count ->
             val question = resources.getQuantityString(
-                R.plurals.delete_note_or_notes_with_count_question, count, count)
+                R.plurals.delete_note_or_notes_with_count_question, count, count
+            )
 
-            dialog = MaterialAlertDialogBuilder(requireContext())
-                .setTitle(question)
+            dialog = MaterialAlertDialogBuilder(requireContext()).setTitle(question)
                 .setPositiveButton(R.string.delete) { _, _ ->
                     viewModel.deleteNote()
-                }
-                .setNegativeButton(R.string.cancel) { _, _ -> }
-                .show()
+                }.setNegativeButton(R.string.cancel) { _, _ -> }.show()
 
-        })
+        }
 
-        viewModel.bookChangeRequestEvent.observeSingle(viewLifecycleOwner, Observer { books ->
+        viewModel.bookChangeRequestEvent.observeSingle(viewLifecycleOwner) { books ->
             if (books != null) {
                 handleNoteBookChangeRequest(books)
             }
-        })
+        }
 
-        viewModel.errorEvent.observeSingle(viewLifecycleOwner, Observer { error ->
+        viewModel.errorEvent.observeSingle(viewLifecycleOwner) { error ->
             activity?.showSnackbar((error.cause ?: error).localizedMessage)
-        })
+        }
 
-        viewModel.snackBarMessage.observeSingle(viewLifecycleOwner, Observer { resId ->
+        viewModel.snackBarMessage.observeSingle(viewLifecycleOwner) { resId ->
             activity?.showSnackbar(resId)
-        })
+        }
     }
 
     private fun updateViewsFromPayload() {
@@ -459,11 +511,7 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
         binding.title.setSourceText(payload.title)
 
         // Tags
-        if (payload.tags.isNotEmpty()) {
-            binding.tagsButton.setText(TextUtils.join(" ", payload.tags))
-        } else {
-            binding.tagsButton.text = null
-        }
+        setTagsView(payload.tags)
 
         // Times
         updateTimestampView(TimeType.SCHEDULED, OrgRange.parseOrNull(payload.scheduled))
@@ -486,7 +534,7 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
 
         val propView = lastProperty()
 
-        val name = propView.findViewById<EditText>(R.id.name)
+        val name = propView.findViewById<AutoCompleteTextView>(R.id.name)
         val value = propView.findViewById<EditText>(R.id.value)
         val remove = propView.findViewById<View>(R.id.remove)
 
@@ -512,6 +560,16 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
             } else {
                 binding.propertiesContainer.removeView(propView)
             }
+        }
+
+        val propertyNameSuggestionAdapter = NotePropertySuggestionAdapter(
+            requireContext(),
+            android.R.layout.simple_dropdown_item_1line
+        )
+        name.setAdapter(propertyNameSuggestionAdapter)
+
+        viewModel.propertyNames.observe(viewLifecycleOwner) {
+            propertyNameSuggestionAdapter.updateDictionary(it)
         }
 
         /*
@@ -577,20 +635,20 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
         else
             binding.priorityButton.text.toString()
 
-        val tags = binding.tagsButton.text.toString()
-            .split("\\s+".toRegex()).dropLastWhile { it.isEmpty() }
+        val tags = viewModel.notePayload?.tags.orEmpty()
 
         viewModel.updatePayload(title, content, state, priority, tags, properties)
 
         // Planning times are updated in onDateTimeSet
     }
 
+    @Deprecated("Deprecated in Java")
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         super.onActivityCreated(savedInstanceState)
 
         if (BuildConfig.LOG_DEBUG) LogUtils.d(TAG, savedInstanceState)
 
-        viewModel.noteDetailsDataEvent.observeSingle(viewLifecycleOwner, Observer { data ->
+        viewModel.noteDetailsDataEvent.observeSingle(viewLifecycleOwner) { data ->
             data.book?.let {
                 val bookTitle = BookUtils.getFragmentTitleForBook(it.book)
 
@@ -613,14 +671,13 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
                 binding.locationButton.text = bookTitle
             }
 
-            binding.viewFlipper.displayedChild =
-                if (viewModel.isNew()) {
-                    0
-                } else if (viewModel.notePayload != null) {
-                    0
-                } else {
-                    1
-                }
+            binding.viewFlipper.displayedChild = if (viewModel.isNew()) {
+                0
+            } else if (viewModel.notePayload != null) {
+                0
+            } else {
+                1
+            }
 
             // Load payload from saved Bundle if available
             if (savedInstanceState != null) {
@@ -635,26 +692,42 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
 
             /* Open the keyboard for new notes, unless fragment was given
              * some initial values (for example from ShareActivity).
+             * Capture-template notes carry a payload but still request focus
+             * via focusTitle, so the keyboard opens with the cursor in the heading.
              */
-            if (viewModel.isNew() && !viewModel.hasInitialData()) {
-                binding.title.toEditMode(0)
+            if (viewModel.isNew()
+                && (!viewModel.hasInitialTitleData() || viewModel.shouldFocusNewNoteTitle())) {
+                val titleOffset = viewModel.notePayload?.title?.length ?: 0
+                binding.title.toEditMode(titleOffset)
+                binding.topToolbar.menu.findItem(R.id.insert_inline_timestamp).isVisible = true
             }
-        })
+        }
 
         viewModel.loadData()
     }
 
-    /**
-     * Set adapter for tags view for auto-complete.
-     */
-    private fun setupTagsViewAdapter() {
+    private fun setupKnownTags() {
         viewModel.tags.observe(viewLifecycleOwner, Observer { tags ->
-            context?.let {
-                val adapter = ArrayAdapter(it, R.layout.dropdown_item, tags)
-                binding.tagsButton.setAdapter(adapter)
-                binding.tagsButton.setTokenizer(SpaceTokenizer())
-            }
+            knownTags = tags
         })
+    }
+
+    private fun setTagsView(tags: List<String>) {
+        binding.tagsButton.tags = tags
+        binding.tagsRemove.goneUnless(tags.isNotEmpty())
+    }
+
+    private fun showTagsMenu() {
+        val payload = viewModel.notePayload ?: return
+
+        binding.note.requestFocus()
+        tagsPopup?.dismiss()
+        tagsPopup = NoteTagsPopup(requireContext(), knownTags, payload.tags) { tags ->
+            viewModel.updatePayloadTags(tags)
+            setTagsView(tags)
+        }.also {
+            it.show(binding.tagsButton)
+        }
     }
 
     override fun onResume() {
@@ -670,6 +743,8 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
 
         dialog?.dismiss()
         dialog = null
+        tagsPopup?.dismiss()
+        tagsPopup = null
 
         ActivityUtils.keepScreenOnClear(activity)
     }
@@ -679,6 +754,8 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
 
         if (BuildConfig.LOG_DEBUG) LogUtils.d(TAG)
 
+        tagsPopup?.dismiss()
+        tagsPopup = null
         binding.viewFlipper.displayedChild = 0
     }
 
@@ -750,10 +827,6 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
         when (view.id) {
             R.id.location_button -> {
                 viewModel.requestNoteBookChange()
-            }
-
-            R.id.tags_remove -> {
-                binding.tagsButton.text = null
             }
 
             R.id.state_button -> {
@@ -878,10 +951,10 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
         return selected
     }
 
-    override fun onDateTimeSet(id: Int, noteIds: TreeSet<Long>, time: OrgDateTime?) {
+    override fun onDateTimeSet(originViewId: Int, noteIds: TreeSet<Long>, time: OrgDateTime?) {
         val range = if (time != null) OrgRange(time) else null
 
-        when (id) {
+        when (originViewId) {
             R.id.scheduled_button -> {
                 updateTimestampView(TimeType.SCHEDULED, range)
                 ensureAlarmPermissions(time)
@@ -898,6 +971,14 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
                 updateTimestampView(TimeType.CLOSED, range)
                 viewModel.updatePayloadClosedTime(range)
             }
+
+            R.id.content_edit, R.id.title_edit -> {
+                if (time != null) {
+                    val originView = this.view?.findViewById<RichTextEdit>(originViewId)
+                    originView?.insertStringAtCursorPosition(time.toString())
+                    ensureAlarmPermissions(time)
+                }
+            }
         }
     }
 
@@ -905,22 +986,21 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
         if ((time != null) && time.hasTime()) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 if (!requireContext().getAlarmManager().canScheduleExactAlarms()) {
-                    val uri = Uri.parse("package:" + BuildConfig.APPLICATION_ID)
+                    val uri = ("package:" + BuildConfig.APPLICATION_ID).toUri()
                     activity?.startActivity(Intent(ACTION_REQUEST_SCHEDULE_EXACT_ALARM, uri))
                 }
             }
         }
     }
 
-    override fun onDateTimeAborted(id: Int, noteIds: TreeSet<Long>) {
-
+    override fun onDateTimeAborted(originViewId: Int, noteIds: TreeSet<Long>) {
     }
 
     private fun setMetadataViewsVisibility() {
         setMetadataViewsVisibility(
             "tags",
             binding.tagsContainer,
-            !TextUtils.isEmpty(binding.tagsButton.text))
+            !viewModel.notePayload?.tags.isNullOrEmpty())
 
         setMetadataViewsVisibility(
             "state",
@@ -966,8 +1046,6 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
     }
 
     private fun userSave() {
-        // KeyboardUtils.closeSoftKeyboard(activity)
-
         updatePayloadFromViews()
 
         viewModel.saveNote()
@@ -1004,6 +1082,38 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
 
     private fun userDelete() {
         viewModel.requestNoteDelete()
+    }
+
+    private enum class SharePart { NOTE, TITLE, CONTENT }
+
+    private fun shareNotePart(part: SharePart) {
+        // Sync on-screen content to payload before sharing
+        updatePayloadFromViews()
+
+        viewModel.notePayload?.let { payload ->
+            try {
+                val text = when (part) {
+                    SharePart.NOTE ->
+                        NotesOrgExporter(dataRepository).exportNote(payload)
+                    SharePart.TITLE ->
+                        payload.title.takeIf { it.isNotBlank() } ?: ""
+                    SharePart.CONTENT ->
+                        payload.content?.takeIf { it.isNotBlank() } ?: ""
+                }
+
+                if (text.isNotEmpty()) {
+                    val shareIntent = Intent().apply {
+                        action = Intent.ACTION_SEND
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, text)
+                    }
+                    startActivity(Intent.createChooser(shareIntent, getString(R.string.share)))
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to share note", e)
+                activity?.showSnackbar(R.string.failed_sharing_note)
+            }
+        }
     }
 
     private fun userFollowBookBreadcrumb() {
@@ -1123,6 +1233,8 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
         private const val ARG_PLACE = "place"
         private const val ARG_TITLE = "title"
         private const val ARG_CONTENT = "content"
+        private const val ARG_PAYLOAD = "payload"
+        private const val ARG_FOCUS_TITLE = "focus_title"
 
         @JvmStatic
         @JvmOverloads
@@ -1145,6 +1257,26 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
         }
 
         @JvmStatic
+        @JvmOverloads
+        fun forNewNote(
+            notePlace: NotePlace,
+            initialPayload: NotePayload,
+            focusTitle: Boolean = false
+        ): NoteFragment? {
+            return if (notePlace.bookId > 0) {
+                getInstance(
+                    notePlace.bookId,
+                    notePlace.noteId,
+                    notePlace.place,
+                    initialPayload = initialPayload,
+                    focusTitle = focusTitle)
+            } else {
+                Log.e(TAG, "Invalid book id ${notePlace.bookId}")
+                null
+            }
+        }
+
+        @JvmStatic
         fun forExistingNote(bookId: Long, noteId: Long): NoteFragment? {
             return if (bookId > 0 && noteId > 0) {
                 getInstance(bookId, noteId)
@@ -1160,7 +1292,9 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
             noteId: Long,
             place: Place? = null,
             initialTitle: String? = null,
-            initialContent: String? = null): NoteFragment {
+            initialContent: String? = null,
+            initialPayload: NotePayload? = null,
+            focusTitle: Boolean = false): NoteFragment {
 
             val fragment = NoteFragment()
 
@@ -1182,6 +1316,14 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
 
             if (initialContent != null) {
                 args.putString(ARG_CONTENT, initialContent)
+            }
+
+            if (initialPayload != null) {
+                args.putParcelable(ARG_PAYLOAD, initialPayload)
+            }
+
+            if (focusTitle) {
+                args.putBoolean(ARG_FOCUS_TITLE, true)
             }
 
             fragment.arguments = args

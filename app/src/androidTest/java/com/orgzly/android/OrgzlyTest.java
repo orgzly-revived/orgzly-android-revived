@@ -12,6 +12,7 @@ import android.os.Build;
 
 import com.orgzly.R;
 import com.orgzly.android.data.DataRepository;
+import com.orgzly.android.data.DataRepositoryShims;
 import com.orgzly.android.data.DbRepoBookRepository;
 import com.orgzly.android.db.OrgzlyDatabase;
 import com.orgzly.android.db.entity.BookView;
@@ -29,7 +30,6 @@ import java.io.IOException;
 import java.io.StringWriter;
 import java.lang.reflect.Field;
 import java.util.Arrays;
-import java.util.Calendar;
 
 import androidx.core.content.pm.PackageInfoCompat;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -87,7 +87,7 @@ public class OrgzlyTest {
         RepoFactory repoFactory = new RepoFactory(context, dbRepoBookRepository);
 
         dataRepository = new DataRepository(
-                context, database, repoFactory, context.getResources(), localStorage);
+                context, database, repoFactory, context.getResources(), localStorage, DataRepositoryShims.forTest(database));
 
         testUtils = new TestUtils(dataRepository, dbRepoBookRepository);
 
@@ -153,6 +153,12 @@ public class OrgzlyTest {
 
         /* Log major events. */
         AppPreferences.logMajorEvents(context, true);
+
+        /* Historical: Default to advanced queries in search box */
+        AppPreferences.setDefaultToAdvancedQueryEnabled(context, true);
+
+        /* Historical: Enable query button in ActionBar */
+        AppPreferences.showSearchAction(context, true);
     }
 
     /**
@@ -164,18 +170,6 @@ public class OrgzlyTest {
 
     protected String userDateTime(String s) {
         return userTimeFormatter.formatAll(OrgDateTime.parse(s));
-    }
-
-    protected String defaultDialogUserDate() {
-        OrgDateTime time = new OrgDateTime(true);
-
-        /* Default time is now + 1h.
-         * TODO: We shouldn't be able to do this - make OrgDateTime immutable.
-         */
-        Calendar cal = time.getCalendar();
-        cal.add(Calendar.HOUR_OF_DAY, 1);
-
-        return userTimeFormatter.formatDate(time);
     }
 
     protected String currentUserDate() {

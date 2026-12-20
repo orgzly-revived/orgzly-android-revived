@@ -5,6 +5,9 @@
     <string name="pref_key_ignore_system_locale" translatable="false">pref_key_ignore_system_locale</string>
     <bool name="pref_default_ignore_system_locale" translatable="false">false</bool>
 
+    <string name="pref_key_default_advanced_search" translatable="false">pref_key_default_advanced_search</string>
+    <bool name="pref_default_default_advanced_search" translatable="false">false</bool>
+
     <!-- How to display notebook's preface in notebook -->
     <string name="pref_key_preface_in_book" translatable="false">pref_key_preface_in_book</string>
     <string name="pref_default_preface_in_book" translatable="false">@string/pref_value_preface_in_book_full</string>
@@ -105,9 +108,6 @@
     </string-array>
 
     <!-- Theme -->
-    <string name="color_theme_system_default" translatable="true">System default</string>
-    <string name="color_theme_light" translatable="true">Light</string>
-    <string name="color_theme_dark" translatable="true">Dark</string>
     <string name="pref_key_color_theme" translatable="false">pref_key_color_theme</string>
     <string name="pref_default_color_theme" translatable="false">system</string>
     <string-array name="color_theme">
@@ -300,6 +300,12 @@
     <string name="pref_key_auto_sync_on_repo_change" translatable="false">pref_key_auto_sync_on_repo_change</string>
     <bool name="pref_default_auto_sync_on_repo_change" translatable="false">false</bool>
 
+    <string name="pref_key_auto_sync_at_interval_enabled" translatable="false">pref_key_auto_sync_at_interval_enabled</string>
+    <bool name="pref_default_auto_sync_at_interval_enabled" translatable="false">false</bool>
+
+    <string name="pref_key_auto_sync_interval_in_mins" translatable="false">pref_key_auto_sync_interval_in_mins</string>
+    <string name="pref_default_auto_sync_interval_in_mins" translatable="false">60</string>
+    <string name="pref_key_auto_sync_interval_minimum_value" translatable="false">15</string>
 
     <string name="pref_key_snooze_time" translatable="false">pref_key_snooze_time</string>
     <string name="pref_default_snooze_time" translatable="false">5</string>
@@ -325,7 +331,6 @@
     <bool name="pref_default_use_reminders_for_event_times" translatable="false">true</bool>
 
     <string name="pref_key_reminders_channel_notification_settings" translatable="false">pref_key_reminders_channel_notification_settings</string>
-    <string name="pref_key_reminders_notification_settings" translatable="false">pref_key_reminders_notification_settings</string>
     <string name="pref_key_reminders_notification_settings_preV26" translatable="false">pref_key_reminders_notification_settings_pre_v26</string>
     <string name="pref_key_reminders_notification_settings_V26" translatable="false">pref_key_reminders_notification_settings_v26</string>
 
@@ -349,6 +354,47 @@
 
     <string name="pref_key_hide_empty_days_in_agenda" translatable="false">pref_key_hide_empty_days_in_agenda</string>
     <bool name="pref_default_hide_empty_days_in_agenda" translatable="false">false</bool>
+
+    <string name="pref_key_group_scheduled_with_today" translatable="false">pref_key_group_scheduled_with_today</string>
+    <bool name="pref_default_group_scheduled_with_today" translatable="false">true</bool>
+
+    <string name="pref_key_calendar_month_text_size" translatable="false">pref_key_calendar_month_text_size</string>
+    <string name="pref_default_calendar_month_text_size" translatable="false">14</string>
+    <string-array name="calendar_text_sizes">
+        <item>@string/font_size_small</item>
+        <item>@string/font_size_default</item>
+        <item>@string/font_size_large</item>
+    </string-array>
+    <string-array name="calendar_text_sizes_values">
+        <item>10</item>
+        <item>12</item>
+        <item>14</item>
+    </string-array>
+
+    <string name="pref_key_calendar_show_book_name" translatable="false">pref_key_calendar_show_book_name</string>
+    <bool name="pref_default_calendar_show_book_name" translatable="false">true</bool>
+
+    <string name="pref_key_calendar_default_view" translatable="false">
+        pref_key_calendar_default_view
+    </string>
+
+    <string name="pref_default_calendar_default_view" translatable="false">
+        agenda
+    </string>
+
+    <string-array name="calendar_default_views">
+        <item>@string/agenda</item>
+        <item>@string/month</item>
+        <item>@string/week</item>
+        <item>@string/two_weeks</item>
+    </string-array>
+
+    <string-array name="calendar_default_views_values">
+        <item>agenda</item>
+        <item>month</item>
+        <item>week</item>
+        <item>two_weeks</item>
+    </string-array>
 
     <string name="pref_key_selected_note_metadata" translatable="false">pref_key_selected_note_metadata</string>
     <string-array name="note_metadata">
@@ -451,6 +497,12 @@
 
     <string name="pref_key_drawers_folded" translatable="false">pref_key_drawers_folded</string>
     <bool name="pref_default_drawers_folded" translatable="false">true</bool>
+
+    <string name="pref_key_log_done" translatable="false">pref_key_log_done</string>
+    <bool name="pref_default_log_done" translatable="false">true</bool>
+
+    <string name="pref_key_save_checkbox_changes_immediately" translatable="false">pref_key_save_checkbox_changes_immediately</string>
+    <bool name="pref_default_save_checkbox_changes_immediately" translatable="false">true</bool>
 
     <string name="pref_key_log_on_time_shift" translatable="false">pref_key_log_on_time_shift</string>
     <bool name="pref_default_log_on_time_shift" translatable="false">false</bool>
@@ -571,6 +623,8 @@
     <string name="pref_key_widget_display_book_name" translatable="false">pref_key_widget_display_book_name</string>
     <bool name="pref_default_widget_display_book_name" translatable="false">false</bool>
 
+    <string name="pref_key_widget_capture_template" translatable="false">pref_key_widget_capture_template</string>
+
     <string name="pref_key_highlight_edited_rich_text" translatable="false">pref_key_highlight_edited_rich_text</string>
     <bool name="pref_default_highlight_edited_rich_text" translatable="false">false</bool>
 
@@ -579,7 +633,6 @@
     <bool name="pref_default_enable_repo_subfolders" translatable="false">false</bool>
 
     <!-- Git preferences -->
-    <string name="pref_key_git_ssh_key_type" translatable="false">pref_key_git_ssh_key_type</string>
     <string name="pref_key_git_author" translatable="false">pref_key_git_author</string>
     <string name="pref_key_git_email" translatable="false">pref_key_git_email</string>
     <string name="pref_key_git_https_username" translatable="false">pref_key_git_https_username</string>
@@ -593,6 +646,9 @@
 
     <string name="pref_key_git_is_enabled" translatable="false">pref_key_git_is_enabled</string>
     <bool name="pref_default_git_is_enabled" translatable="false">false</bool>
+
+    <string name="pref_key_single_document_is_enabled" translatable="false">pref_key_single_document_is_enabled</string>
+    <bool name="pref_default_single_document_is_enabled" translatable="false">false</bool>
 
     <string name="pref_key_log_major_events" translatable="false">pref_key_log_major_events</string>
     <bool name="pref_default_log_major_events" translatable="false">false</bool>
@@ -622,8 +678,31 @@
     <string name="pref_key_reminder_service_last_run_for_event" translatable="false">pref_key_reminder_service_last_run_for_event</string>
     <string name="pref_key_notes_clipboard" translatable="false">pref_key_notes_clipboard</string>
     <string name="pref_key_refile_last_location" translatable="false">pref_key_refile_last_location</string>
+    <string name="pref_key_last_inline_timestamp_was_active" translatable="false">pref_key_last_inline_timestamp_was_active</string>
 
     <!-- Repository ignore file. -->
     <string name="pref_key_orgzlyignore_file" translatable="false">pref_key_orgzlyignore_file</string>
     <string name="pref_default_orgzlyignore_file" translatable="false">.orgzlyignore</string>
+
+    <!-- Share-to-new-note receiver behavior -->
+    <string name="pref_key_shared_text_placement" translatable="false">pref_key_shared_text_placement</string>
+    <string name="pref_default_shared_text_placement" translatable="false">in_note_content</string>
+    <string name="pref_key_create_org_links_from_shared_links" translatable="false">pref_key_create_org_links_from_shared_links</string>
+    <bool name="pref_default_create_org_links_from_shared_links" translatable="false">true</bool>
+
+    <string name="pref_key_show_search_action_books" translatable="false">pref_key_show_search_action_books</string>
+    <bool name="pref_default_show_search_action_books" translatable="false">false</bool>
+
+    <string-array name="shared_text_placement_options">
+        <item>@string/in_note_heading</item>
+        <item>@string/in_note_content</item>
+    </string-array>
+
+    <string-array name="shared_text_placement_option_values">
+        <item>in_note_heading</item>
+        <item>in_note_content</item>
+    </string-array>
+
+    <!-- Capture templates stored as JSON -->
+    <string name="pref_key_capture_templates" translatable="false">pref_key_capture_templates</string>
 </resources>

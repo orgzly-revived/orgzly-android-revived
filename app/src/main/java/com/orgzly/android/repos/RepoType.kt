@@ -8,7 +8,8 @@ enum class RepoType(val id: Int) {
     DIRECTORY(3),
     DOCUMENT(4),
     WEBDAV(5),
-    GIT(6);
+    GIT(6),
+    SINGLE_DOCUMENT(7);
 
     companion object {
         @JvmStatic
@@ -20,6 +21,7 @@ enum class RepoType(val id: Int) {
                 4 -> DOCUMENT
                 5 -> WEBDAV
                 6 -> GIT
+                7 -> SINGLE_DOCUMENT
 
                 else -> throw IllegalArgumentException("Unknown repo type id $type")
             }

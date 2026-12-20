@@ -7,6 +7,7 @@ import androidx.lifecycle.MutableLiveData
 import com.orgzly.R
 import com.orgzly.android.App
 import com.orgzly.android.data.DataRepository
+import com.orgzly.android.data.LogDonePolicy
 import com.orgzly.android.data.mappers.OrgMapper
 import com.orgzly.android.db.entity.BookView
 import com.orgzly.android.db.entity.Note
@@ -17,7 +18,13 @@ import com.orgzly.android.ui.NotePlace
 import com.orgzly.android.ui.Place
 import com.orgzly.android.ui.SingleLiveEvent
 import com.orgzly.android.ui.main.MainActivity
-import com.orgzly.android.usecase.*
+import com.orgzly.android.usecase.BookScrollToNote
+import com.orgzly.android.usecase.BookSparseTreeForNote
+import com.orgzly.android.usecase.NoteCreate
+import com.orgzly.android.usecase.NoteDelete
+import com.orgzly.android.usecase.NoteUpdate
+import com.orgzly.android.usecase.NoteUpdateContent
+import com.orgzly.android.usecase.UseCaseRunner
 import com.orgzly.android.util.MiscUtils
 import com.orgzly.org.OrgProperties
 import com.orgzly.org.datetime.OrgRange
@@ -28,7 +35,9 @@ data class NoteInitialData(
     val noteId: Long, // Could be 0 if new note is being created
     val place: Place? = null, // Relative location, used for new notes
     val title: String? = null, // Initial title, used for when sharing
-    val content: String? = null // Initial content, used for when sharing
+    val content: String? = null, // Initial content, used for when sharing
+    val payload: NotePayload? = null, // Initial payload, used for capture templates
+    val focusTitle: Boolean = false // Open the keyboard and focus the title (in-app new note from a capture template)
 )
 
 class NoteViewModel(
@@ -40,6 +49,7 @@ class NoteViewModel(
     private val place = initialData.place
     private val title = initialData.title
     private val content = initialData.content
+    private val payload = initialData.payload
 
     val bookView: MutableLiveData<BookView?> = MutableLiveData()
 
@@ -60,6 +70,8 @@ class NoteViewModel(
 
     var notePayload: NotePayload? = null
 
+    val propertyNames = MutableLiveData<List<String>>()
+
     private var originalHash: Long = 0L
 
     fun loadData() {
@@ -76,7 +88,7 @@ class NoteViewModel(
             }
 
             notePayload = if (isNew()) {
-                NoteBuilder.newPayload(App.getAppContext(), title.orEmpty(), content)
+                payload ?: NoteBuilder.newPayload(App.getAppContext(), title.orEmpty(), content)
             } else {
                 dataRepository.getNotePayload(noteId)
             }
@@ -93,6 +105,8 @@ class NoteViewModel(
             bookView.postValue(book)
 
             noteDetailsDataEvent.postValue(NoteDetailsData(book, note, ancestors))
+
+            propertyNames.postValue(dataRepository.getNotePropertyNames())
         }
     }
 
@@ -146,11 +160,62 @@ class NoteViewModel(
             properties = properties)
     }
 
-    fun updatePayloadState(state: String?) {
-        notePayload?.let {
-            notePayload = NoteBuilder.changeState(App.getAppContext(), it, state)
+    fun updatePayloadTags(tags: List<String>) {
+        notePayload = notePayload?.copy(tags = tags)
+    }
+
+    fun updatePayloadContent(content: String) {
+        notePayload = notePayload?.copy(content = content)
+    }
+
+    fun onUserContentChange(content: String) {
+        if (isNew() || !AppPreferences.saveCheckboxChangesImmediately(App.getAppContext())) {
+            updatePayloadContent(content)
+        } else {
+            App.EXECUTORS.diskIO().execute {
+                catchAndPostError {
+                    UseCaseRunner.run(NoteUpdateContent(noteId, content))
+
+                    App.EXECUTORS.mainThread().execute {
+                        onContentSavedImmediately(content)
+                    }
+                }
+            }
         }
     }
+
+    private fun onContentSavedImmediately(content: String) {
+        updatePayloadContent(content)
+        notePayload?.let { originalHash = notePayloadHash(it) }
+    }
+
+    fun updatePayloadState(state: String?) {
+        notePayload?.let {
+            notePayload = NoteBuilder.changeState(
+                App.getAppContext(),
+                it,
+                state,
+                LogDonePolicy.resolve(
+                    loggingProperty(it),
+                    bookView.value?.book?.preface,
+                    LogDonePolicy.fromPreferences(App.getAppContext())))
+        }
+    }
+
+    /** Unsaved edits to LOGGING apply at once; the ancestors decide only when there are none. */
+    private fun loggingProperty(payload: NotePayload): String? =
+        payload.properties.all
+            .lastOrNull { it.name.equals(LogDonePolicy.LOGGING, ignoreCase = true) }
+            ?.value
+            ?: ancestorLoggingProperty()
+
+    /** A new note is placed against [noteId], which is its ancestor only when placed under it. */
+    private fun ancestorLoggingProperty(): String? =
+        if (place == Place.UNDER) {
+            dataRepository.getInheritedProperty(noteId, LogDonePolicy.LOGGING)
+        } else {
+            dataRepository.getAncestorProperty(noteId, LogDonePolicy.LOGGING)
+        }
 
     fun updatePayloadScheduledTime(range: OrgRange?) {
         notePayload = notePayload?.copy(scheduled = range?.toString())
@@ -233,8 +298,12 @@ class NoteViewModel(
         return place != null
     }
 
-    fun hasInitialData(): Boolean {
-        return !TextUtils.isEmpty(initialData.title) || !TextUtils.isEmpty(initialData.content)
+    fun hasInitialTitleData(): Boolean {
+        return !TextUtils.isEmpty(initialData.title) || initialData.payload != null
+    }
+
+    fun shouldFocusNewNoteTitle(): Boolean {
+        return initialData.focusTitle
     }
 
     fun setBook(b: BookView) {

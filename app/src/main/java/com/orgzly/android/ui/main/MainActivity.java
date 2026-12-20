@@ -16,7 +16,10 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.ActionBarDrawerToggle;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.Toolbar;
+import androidx.core.graphics.Insets;
 import androidx.core.view.GravityCompat;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
@@ -43,7 +46,6 @@ import com.orgzly.android.ui.books.BooksFragment;
 import com.orgzly.android.ui.drawer.DrawerNavigationView;
 import com.orgzly.android.ui.note.NoteFragment;
 import com.orgzly.android.ui.notes.book.BookFragment;
-import com.orgzly.android.ui.notes.book.BookPrefaceFragment;
 import com.orgzly.android.ui.notifications.Notifications;
 import com.orgzly.android.ui.savedsearch.SavedSearchFragment;
 import com.orgzly.android.ui.savedsearches.SavedSearchesFragment;
@@ -53,18 +55,6 @@ import com.orgzly.android.ui.util.KeyboardUtils;
 import com.orgzly.android.usecase.BookExport;
 import com.orgzly.android.usecase.BookImportGettingStarted;
 import com.orgzly.android.usecase.BookSparseTreeForNote;
-import com.orgzly.android.usecase.BookUpdatePreface;
-import com.orgzly.android.usecase.NoteCopy;
-import com.orgzly.android.usecase.NoteCut;
-import com.orgzly.android.usecase.NoteDelete;
-import com.orgzly.android.usecase.NoteDemote;
-import com.orgzly.android.usecase.NoteMove;
-import com.orgzly.android.usecase.NotePaste;
-import com.orgzly.android.usecase.NotePromote;
-import com.orgzly.android.usecase.NoteUpdateDeadlineTime;
-import com.orgzly.android.usecase.NoteUpdateScheduledTime;
-import com.orgzly.android.usecase.NoteUpdateState;
-import com.orgzly.android.usecase.NoteUpdateStateToggle;
 import com.orgzly.android.usecase.SavedSearchCreate;
 import com.orgzly.android.usecase.SavedSearchDelete;
 import com.orgzly.android.usecase.SavedSearchMoveDown;
@@ -75,10 +65,8 @@ import com.orgzly.android.usecase.UseCaseResult;
 import com.orgzly.android.usecase.UseCaseWorker;
 import com.orgzly.android.util.AppPermissions;
 import com.orgzly.android.util.LogUtils;
-import com.orgzly.org.datetime.OrgDateTime;
 
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -91,8 +79,7 @@ public class MainActivity extends CommonActivity
         BooksFragment.Listener,
         BookFragment.Listener,
         NoteFragment.Listener,
-        SyncFragment.Listener,
-        BookPrefaceFragment.Listener {
+        SyncFragment.Listener {
 
     public static final String TAG = MainActivity.class.getName();
 
@@ -104,8 +91,6 @@ public class MainActivity extends CommonActivity
     protected DrawerNavigationView drawerNavigationView;
 
     private LocalBroadcastManager broadcastManager;
-
-    private boolean mPromoteDemoteOrMoveRequested = false;
 
     private Runnable runnableOnResumeFragments;
 
@@ -191,6 +176,7 @@ public class MainActivity extends CommonActivity
             long bookId = getIntent().getLongExtra(AppIntent.EXTRA_BOOK_ID, 0L);
             long noteId = getIntent().getLongExtra(AppIntent.EXTRA_NOTE_ID, 0L);
             String queryString = getIntent().getStringExtra(AppIntent.EXTRA_QUERY_STRING);
+            boolean isRawQuery = getIntent().getBooleanExtra(AppIntent.EXTRA_IS_RAW_QUERY, false);
 
             if (BuildConfig.LOG_DEBUG) LogUtils.d(TAG, bookId, noteId, queryString);
 
@@ -203,10 +189,48 @@ public class MainActivity extends CommonActivity
                     DisplayManager.displayExistingNote(getSupportFragmentManager(), bookId, noteId);
                 }
             } else if (queryString != null) {
-                DisplayManager.displayQuery(getSupportFragmentManager(), queryString, null);
+                DisplayManager.displayQuery(
+                        getSupportFragmentManager(),
+                        queryString,
+                        null,
+                        isRawQuery,
+                        true
+                );
 
             } else {
                 handleOrgProtocolIntent(getIntent());
+                handleDeepLinkIntent(getIntent());
+            }
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleOrgProtocolIntent(intent);
+        handleDeepLinkIntent(intent);
+    }
+
+    private void handleDeepLinkIntent(Intent intent) {
+        Uri data = intent.getData();
+        if (data != null) {
+            boolean isOrgzlyScheme = "orgzly".equals(data.getScheme()) && "note".equals(data.getHost());
+            boolean isHttpScheme = ("https".equals(data.getScheme()) || "http".equals(data.getScheme()))
+                    && "orgzlyrevived.com".equals(data.getHost())
+                    && data.getPath() != null && data.getPath().startsWith("/note/");
+
+            if (isOrgzlyScheme || isHttpScheme) {
+                String path = data.getPath(); // "/note/123" or "/123"
+                if (path != null) {
+                    String idStr = data.getLastPathSegment();
+                    try {
+                        long noteId = Long.parseLong(idStr);
+                        viewModel.openNote(noteId);
+                    } catch (NumberFormatException e) {
+                        // Ignore
+                    }
+                }
             }
         }
     }
@@ -220,7 +244,7 @@ public class MainActivity extends CommonActivity
 
             @Override
             public void onQuery(@NonNull String query) {
-                viewModel.displayQuery(query);
+                viewModel.displayQuery(query, true);
             }
 
             @Override
@@ -236,6 +260,20 @@ public class MainActivity extends CommonActivity
         mDrawerLayout = findViewById(R.id.drawer_layout);
 
         NavigationView navigationView = mDrawerLayout.findViewById(R.id.drawer_navigation_view);
+
+        // Handle edge-to-edge
+        ViewCompat.setOnApplyWindowInsetsListener(navigationView, (view, insets) -> {
+            Insets innerPadding = insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars()
+            );
+            navigationView.setPadding(
+                    innerPadding.left,
+                    innerPadding.top,
+                    innerPadding.right,
+                    innerPadding.bottom
+            );
+            return insets;
+        });
 
         navigationView.setNavigationItemSelectedListener(item -> {
             Intent intent = item.getIntent();
@@ -374,7 +412,10 @@ public class MainActivity extends CommonActivity
                 DisplayManager.displayQuery(
                         getSupportFragmentManager(),
                         thisAction.getQuery(),
-                        null);
+                        null,
+                        thisAction.isRawQuery(),
+                        true
+                );
             }
         });
 
@@ -609,6 +650,16 @@ public class MainActivity extends CommonActivity
     }
 
     @Override
+    public void onNoteNewRequestWithTemplate(NotePlace target, com.orgzly.android.ui.capture.CaptureTemplate template) {
+        if (template == null) return;
+        DisplayManager.displayNewNote(
+                getSupportFragmentManager(),
+                target,
+                com.orgzly.android.ui.note.NoteBuilder.newPayload(this, template),
+                true);
+    }
+
+    @Override
     public void onNoteCreated(Note note) {
         popBackStackAndCloseKeyboard();
 
@@ -638,74 +689,11 @@ public class MainActivity extends CommonActivity
         popBackStackAndCloseKeyboard();
     }
 
-    @Override
-    public void onStateChangeRequest(Set<Long> noteIds, @Nullable String state) {
-        mSyncFragment.run(new NoteUpdateState(noteIds, state));
-    }
-
-    @Override
-    public void onStateToggleRequest(@NotNull Set<Long> noteIds) {
-        mSyncFragment.run(new NoteUpdateStateToggle(noteIds));
-    }
-
-    @Override
-    public void onScheduledTimeUpdateRequest(Set<Long> noteIds, OrgDateTime time) {
-        mSyncFragment.run(new NoteUpdateScheduledTime(noteIds, time));
-    }
-
-    @Override
-    public void onDeadlineTimeUpdateRequest(Set<Long> noteIds, OrgDateTime time) {
-        mSyncFragment.run(new NoteUpdateDeadlineTime(noteIds, time));
-    }
-
     @Override /* BookFragment */
     public void onBookPrefaceEditRequest(Book book) {
         if (BuildConfig.LOG_DEBUG) LogUtils.d(TAG);
 
         DisplayManager.displayEditor(getSupportFragmentManager(), book);
-    }
-
-    @Override
-    public void onBookPrefaceUpdate(long bookId, String preface) {
-        mSyncFragment.run(new BookUpdatePreface(bookId, preface));
-    }
-
-    @Override
-    public void onNotesDeleteRequest(final long bookId, final Set<Long> noteIds) {
-        mSyncFragment.run(new NoteDelete(bookId, noteIds));
-    }
-
-    @Override
-    public void onNotesCutRequest(long bookId, Set<Long> noteIds) {
-        mSyncFragment.run(new NoteCut(bookId, noteIds));
-    }
-
-    @Override
-    public void onNotesCopyRequest(long bookId, Set<Long> noteIds) {
-        mSyncFragment.run(new NoteCopy(bookId, noteIds));
-    }
-
-    @Override
-    public void onNotesPasteRequest(long bookId, long noteId, Place place) {
-        mSyncFragment.run(new NotePaste(bookId, noteId, place));
-    }
-
-    @Override
-    public void onNotesPromoteRequest(Set<Long> noteIds) {
-        mPromoteDemoteOrMoveRequested = true;
-        mSyncFragment.run(new NotePromote(noteIds));
-    }
-
-    @Override
-    public void onNotesDemoteRequest(Set<Long> noteIds) {
-        mPromoteDemoteOrMoveRequested = true;
-        mSyncFragment.run(new NoteDemote(noteIds));
-    }
-
-    @Override
-    public void onNotesMoveRequest(long bookId, Set<Long> noteIds, int offset) {
-        mPromoteDemoteOrMoveRequested = true;
-        mSyncFragment.run(new NoteMove(bookId, noteIds, offset));
     }
 
     @Override
@@ -737,22 +725,8 @@ public class MainActivity extends CommonActivity
 //        }
 //    }
 
-    @Override /* EditorFragment */
-    public void onBookPrefaceEditSaveRequest(@NotNull Book book, @NotNull String preface) {
-        popBackStackAndCloseKeyboard();
-        mSyncFragment.run(new BookUpdatePreface(book.getId(), preface));
-    }
-
-    @Override
-    public void onBookPrefaceEditCancelRequest() {
-        popBackStackAndCloseKeyboard();
-    }
-
     // TODO: Sync when action mode is destroyed
     // autoSync.trigger(AutoSync.Type.DATA_MODIFIED);
-    // TODO: When action mode is destroyed
-//    mPromoteDemoteOrMoveRequested = false;
-//        BottomActionBar.hideBottomBar(findViewById(R.id.bottom_action_bar));
 
     @Override
     public void onSavedSearchNewRequest() {
@@ -820,47 +794,6 @@ public class MainActivity extends CommonActivity
      */
     @Override
     public void onSuccess(UseCase action, UseCaseResult result) {
-        if (action instanceof NoteCut) {
-            NotesClipboard clipboard = (NotesClipboard) result.getUserData();
-
-            if (clipboard != null) {
-                int count = clipboard.getCount();
-
-                String message;
-
-                if (count == 0) {
-                    message = getResources().getString(R.string.no_notes_cut);
-                } else {
-                    message = getResources().getQuantityString(R.plurals.notes_cut, count, count);
-                }
-
-                AppSnackbarUtils.showSnackbar(this, message);
-            }
-
-        } else if (action instanceof NoteCopy) {
-            NotesClipboard clipboard = (NotesClipboard) result.getUserData();
-
-            if (clipboard != null) {
-                int count = clipboard.getCount();
-
-                if (count > 0) {
-                    String message = getResources().getQuantityString(R.plurals.notes_copied, count, count);
-                    AppSnackbarUtils.showSnackbar(this, message);
-                }
-            }
-
-        } else if (action instanceof NotePaste) {
-            int count = (int) result.getUserData();
-
-            String message;
-            if (count > 0) {
-                message = getResources().getQuantityString(R.plurals.notes_pasted, count, count);
-            } else {
-                message = getResources().getString(R.string.no_notes_pasted);
-            }
-
-            AppSnackbarUtils.showSnackbar(this, message);
-        }
     }
 
     /**
@@ -907,21 +840,6 @@ public class MainActivity extends CommonActivity
         LocalBroadcastManager.getInstance(App.getAppContext()).sendBroadcast(intent);
     }
 
-    @Override
-    public void onClockIn(@NonNull Set<Long> noteIds) {
-        viewModel.clockingUpdateRequest(noteIds, 0);
-    }
-
-    @Override
-    public void onClockOut(@NonNull Set<Long> noteIds) {
-        viewModel.clockingUpdateRequest(noteIds, 1);
-    }
-
-    @Override
-    public void onClockCancel(@NonNull Set<Long> noteIds) {
-        viewModel.clockingUpdateRequest(noteIds, 2);
-    }
-
     private class LocalBroadcastReceiver extends BroadcastReceiver {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -948,8 +866,20 @@ public class MainActivity extends CommonActivity
 
                 case AppIntent.ACTION_OPEN_QUERY: {
                     String query = intent.getStringExtra(AppIntent.EXTRA_QUERY_STRING);
+                    if (query == null) return;
                     String searchName = intent.getStringExtra(AppIntent.EXTRA_SEARCH_NAME);
-                    DisplayManager.displayQuery(getSupportFragmentManager(), query, searchName);
+                    boolean isRawQuery = intent.getBooleanExtra(AppIntent.EXTRA_IS_RAW_QUERY, false);
+                    boolean forceHideRefineButton = intent.getBooleanExtra(
+                            AppIntent.EXTRA_QUERY_FORCE_HIDE_REFINE_BUTTON,
+                            false
+                    );
+                    DisplayManager.displayQuery(
+                            getSupportFragmentManager(),
+                            new DisplayManager.DisplayQueryArgs(query)
+                                    .setRawQuery(isRawQuery)
+                                    .setForceHideRefineButton(forceHideRefineButton)
+                                    .setSearchName(searchName)
+                    );
                     break;
                 }
 

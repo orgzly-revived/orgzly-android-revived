@@ -1,6 +1,5 @@
 package com.orgzly.android.espresso
 
-import android.os.SystemClock
 import androidx.core.net.toUri
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso
@@ -10,6 +9,7 @@ import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import com.orgzly.R
 import com.orgzly.android.OrgzlyTest
+import com.orgzly.android.RetryTestRule
 import com.orgzly.android.db.entity.Repo
 import com.orgzly.android.espresso.util.EspressoUtils.contextualToolbarOverflowMenu
 import com.orgzly.android.espresso.util.EspressoUtils.onBook
@@ -24,6 +24,7 @@ import org.eclipse.jgit.api.Git
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import kotlin.io.path.createTempDirectory
@@ -32,6 +33,9 @@ class GitRepoTest : OrgzlyTest() {
     private lateinit var bareRepoDir: File
     private lateinit var gitWorkingTree: File
     private lateinit var repo: Repo
+
+    @get:Rule
+    val mRetryTestRule = RetryTestRule()
 
     @Before
     override fun setUp() {
@@ -67,7 +71,6 @@ class GitRepoTest : OrgzlyTest() {
         assertEquals(3, dataRepository.getBooks().size)
         ActivityScenario.launch(MainActivity::class.java).use {
             sync()
-            SystemClock.sleep(500)
             onBook(0, R.id.item_book_link_repo).check(ViewAssertions.matches(withText(repo.url)))
             onBook(1, R.id.item_book_link_repo).check(ViewAssertions.matches(withText(repo.url)))
             onBook(2, R.id.item_book_link_repo).check(ViewAssertions.matches(withText(repo.url)))

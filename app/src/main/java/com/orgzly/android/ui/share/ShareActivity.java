@@ -22,6 +22,7 @@ import com.orgzly.android.data.DataRepository;
 import com.orgzly.android.db.entity.Book;
 import com.orgzly.android.db.entity.Note;
 import com.orgzly.android.db.entity.SavedSearch;
+import com.orgzly.android.prefs.AppPreferences;
 import com.orgzly.android.query.Query;
 import com.orgzly.android.query.QueryUtils;
 import com.orgzly.android.query.user.DottedQueryParser;
@@ -29,9 +30,13 @@ import com.orgzly.android.sync.AutoSync;
 import com.orgzly.android.ui.AppSnackbarUtils;
 import com.orgzly.android.ui.CommonActivity;
 import com.orgzly.android.ui.NotePlace;
+import com.orgzly.android.ui.capture.CaptureTemplate;
+import com.orgzly.android.ui.capture.CaptureTemplateResolver;
+import com.orgzly.android.ui.note.NoteBuilder;
 import com.orgzly.android.SharingShortcutsManager;
 import com.orgzly.android.ui.sync.SyncFragment;
 import com.orgzly.android.ui.note.NoteFragment;
+import com.orgzly.android.ui.note.NotePayload;
 import com.orgzly.android.ui.util.ActivityUtils;
 import com.orgzly.android.usecase.UseCase;
 import com.orgzly.android.usecase.UseCaseResult;
@@ -97,7 +102,127 @@ public class ShareActivity extends CommonActivity
         }
     }
 
-    public Data getDataFromIntent(Intent intent) {
+    private Data getTextDataFromIntent(Intent intent) {
+        Data data = new Data();
+        if (intent.hasExtra(Intent.EXTRA_TEXT)) {
+            if (intent.hasExtra(Intent.EXTRA_SUBJECT)) {
+                // Both "text" and "subject" received. Subject goes in heading, text goes in
+                // body.
+                String subject = intent.getStringExtra(Intent.EXTRA_SUBJECT);
+                data.content = intent.getStringExtra(Intent.EXTRA_TEXT);
+                if (subject != null && !subject.isEmpty()) {
+                    data.title = subject;
+                    if (AppPreferences.createOrgLinksFromSharedLinks(this) &&
+                            !data.title.contains("\n")) {
+                        // If content is a URL, turn the heading into a clickable link.
+                        try {
+                            new URI(data.content);
+                            data.title = "[[" + data.content + "][" + data.title + "]]";
+                            data.content = null;
+                        } catch (URISyntaxException ignored) {}
+                    }
+                }
+            } else {
+                // A single text string was shared. Put it in heading or body, depending on the
+                // user setting.
+                if (AppPreferences.sharedTextPlacement(App.getAppContext()).equals("in_note_heading")) {
+                    data.title = intent.getStringExtra(Intent.EXTRA_TEXT);
+                } else {
+                    data.content = intent.getStringExtra(Intent.EXTRA_TEXT);
+                }
+            }
+        } else if (intent.hasExtra(Intent.EXTRA_STREAM)) {
+            // A text file was shared
+            Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+
+            data.title = uri.getLastPathSegment();
+
+            /*
+             * Store file's content as note content.
+             */
+            try {
+                File file = new File(uri.getPath());
+
+                /* Don't read large files. */
+                if (file.length() > MAX_TEXT_FILE_LENGTH_FOR_CONTENT) {
+                    mError = "File has " + file.length() +
+                            " bytes (refusing to read files larger then " +
+                            MAX_TEXT_FILE_LENGTH_FOR_CONTENT + " bytes)";
+
+                } else {
+                    data.content = MiscUtils.readStringFromFile(file);
+                }
+
+            } catch (IOException e) {
+                e.printStackTrace();
+                mError = "Failed reading the content of " + uri.toString() + ": " + e.toString();
+            }
+        }
+        // TODO: Was used for direct share shortcuts to pass the book name. Used someplace else?
+        if (intent.hasExtra(AppIntent.EXTRA_QUERY_STRING)) {
+            Query query = new DottedQueryParser().parse(intent.getStringExtra(AppIntent.EXTRA_QUERY_STRING));
+            String bookName = QueryUtils.extractFirstBookNameFromQuery(query.getCondition());
+
+            if (bookName != null) {
+                Book book = dataRepository.getBook(bookName);
+                if (book != null) {
+                    data.bookId = book.getId();
+                    if (BuildConfig.LOG_DEBUG)
+                        LogUtils.d(TAG, "Using book " + data.bookId
+                                + " from passed query " + query + " (" + bookName + ")");
+                }
+            }
+        }
+        if (intent.hasExtra(AppIntent.EXTRA_BOOK_ID)) {
+            data.bookId = intent.getLongExtra(AppIntent.EXTRA_BOOK_ID, 0L);
+            if (BuildConfig.LOG_DEBUG)
+                LogUtils.d(TAG, "Using book " + data.bookId
+                        + " from passed book ID");
+        }
+        // Coming from Direct Share shortcut
+        if (intent.hasExtra(Intent.EXTRA_SHORTCUT_ID)) {
+            String shortcutId = intent.getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID);
+            data.bookId = SharingShortcutsManager.bookIdFromShortcutId(shortcutId);
+            if (BuildConfig.LOG_DEBUG)
+                LogUtils.d(TAG, "Using book " + data.bookId
+                        + " from passed shortcut ID");
+        }
+
+        if (intent.hasExtra(AppIntent.EXTRA_CAPTURE_TEMPLATE_ID)) {
+            String templateId = intent.getStringExtra(AppIntent.EXTRA_CAPTURE_TEMPLATE_ID);
+            if (templateId != null && !templateId.isEmpty()) {
+                CaptureTemplate template = null;
+                for (CaptureTemplate candidate : AppPreferences.captureTemplates(this)) {
+                    if (templateId.equals(candidate.getId())) {
+                        template = candidate;
+                        break;
+                    }
+                }
+
+                if (template != null) {
+                    String fallbackBookName = null;
+                    if (template.getTargetBook().isBlank() && data.bookId != null) {
+                        Book fallbackBook = dataRepository.getBook(data.bookId);
+                        if (fallbackBook != null) {
+                            fallbackBookName = fallbackBook.getName();
+                        }
+                    }
+                    CaptureTemplateResolver.Result result =
+                            CaptureTemplateResolver.INSTANCE.resolve(this, dataRepository, template, fallbackBookName);
+                    data.notePlace = result.getNotePlace();
+                    data.bookId = result.getNotePlace().getBookId();
+                    data.payload = NoteBuilder.newPayload(this, template);
+
+                    if ("notebook_not_found".equals(result.getWarning())) {
+                        mError = getString(R.string.capture_template_target_book_not_found, template.getTargetBook());
+                    }
+                }
+            }
+        }
+        return data;
+    }
+
+    private Data getDataFromIntent(Intent intent) {
         Data data = new Data();
         mError = null;
 
@@ -106,110 +231,29 @@ public class ShareActivity extends CommonActivity
 
         if (BuildConfig.LOG_DEBUG) LogUtils.d(TAG, intent);
 
-        if (action == null) {
-            // mError = getString(R.string.share_action_not_set);
-
-        } else if (type == null) {
-            // mError = getString(R.string.share_type_not_set);
-
-        } else if (action.equals(Intent.ACTION_SEND)) {
-            if (type.startsWith("text/")) {
-
-                if (intent.hasExtra(Intent.EXTRA_TEXT)) {
-                    data.title = intent.getStringExtra(Intent.EXTRA_TEXT);
-
-                } else if (intent.hasExtra(Intent.EXTRA_STREAM)) {
-                    Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
-
-                    data.title = uri.getLastPathSegment();
-
-                    /*
-                     * Store file's content as note content.
-                     */
-                    try {
-                        File file = new File(uri.getPath());
-
-                        /* Don't read large files. */
-                        if (file.length() > MAX_TEXT_FILE_LENGTH_FOR_CONTENT) {
-                            mError = "File has " + file.length() +
-                                    " bytes (refusing to read files larger then " +
-                                    MAX_TEXT_FILE_LENGTH_FOR_CONTENT + " bytes)";
-
-                        } else {
-                            data.content = MiscUtils.readStringFromFile(file);
-                        }
-
-                    } catch (IOException e) {
-                        e.printStackTrace();
-                        mError = "Failed reading the content of " + uri.toString() + ": " + e.toString();
+        if (action != null && type != null) {
+            switch (action) {
+                case Intent.ACTION_SEND:
+                    if (type.startsWith("text/")) {
+                        data = getTextDataFromIntent(intent);
+                    } else if (type.startsWith("image/")) {
+                        handleSendImage(intent, data); // Handle single image being sent
+                    } else {
+                        mError = getString(R.string.share_type_not_supported, type);
                     }
-                }
-
-                if (data.title != null && data.content == null && intent.hasExtra(Intent.EXTRA_SUBJECT)) {
-                    data.content = data.title;
-                    data.title = intent.getStringExtra(Intent.EXTRA_SUBJECT);
-                }
-
-                // if it's a url with title, let's turn it into org url
-                if (data.content != null && data.title != null) {
-                    try {
-                        new URI(data.content);
-                        data.content = "[[" + data.content + "][" + data.title + "]]";
-                    } catch (URISyntaxException ignored) {}
-                }
-
-                // TODO: Was used for direct share shortcuts to pass the book name. Used someplace else?
-                if (intent.hasExtra(AppIntent.EXTRA_QUERY_STRING)) {
-                    Query query = new DottedQueryParser().parse(intent.getStringExtra(AppIntent.EXTRA_QUERY_STRING));
-                    String bookName = QueryUtils.extractFirstBookNameFromQuery(query.getCondition());
-
-                    if (bookName != null) {
-                        Book book = dataRepository.getBook(bookName);
-                        if (book != null) {
-                            data.bookId = book.getId();
-                            if (BuildConfig.LOG_DEBUG)
-                                LogUtils.d(TAG, "Using book " + data.bookId
-                                        + " from passed query " + query + " (" + bookName + ")");
-                        }
+                    break;
+                case "com.google.android.gm.action.AUTO_SEND":
+                    if (type.startsWith("text/") && intent.hasExtra(Intent.EXTRA_TEXT)) {
+                        data.title = intent.getStringExtra(Intent.EXTRA_TEXT);
                     }
-                }
-
-                if (intent.hasExtra(AppIntent.EXTRA_BOOK_ID)) {
-                    data.bookId = intent.getLongExtra(AppIntent.EXTRA_BOOK_ID, 0L);
-                    if (BuildConfig.LOG_DEBUG)
-                        LogUtils.d(TAG, "Using book " + data.bookId
-                                + " from passed book ID");
-                }
-
-                // Coming from Direct Share shortcut
-                if (intent.hasExtra(Intent.EXTRA_SHORTCUT_ID)) {
-                    String shortcutId = intent.getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID);
-                    data.bookId = SharingShortcutsManager.bookIdFromShortcutId(shortcutId);
-                    if (BuildConfig.LOG_DEBUG)
-                        LogUtils.d(TAG, "Using book " + data.bookId
-                                + " from passed shortcut ID");
-                }
-
-            } else if (type.startsWith("image/")) {
-                handleSendImage(intent, data); // Handle single image being sent
-
-            } else {
-                mError = getString(R.string.share_type_not_supported, type);
+                    break;
+                default:
+                    mError = getString(R.string.share_action_not_supported, action);
             }
-
-        } else if (action.equals("com.google.android.gm.action.AUTO_SEND")) {
-            if (type.startsWith("text/") && intent.hasExtra(Intent.EXTRA_TEXT)) {
-                data.title = intent.getStringExtra(Intent.EXTRA_TEXT);
-            }
-
-        } else {
-            mError = getString(R.string.share_action_not_supported, action);
         }
 
         /* Make sure that title is never empty. */
-        if (data.title == null) {
-            data.title = "";
-        }
+        if (data.title == null) data.title = "";
 
         return data;
     }
@@ -227,15 +271,19 @@ public class ShareActivity extends CommonActivity
                     .commit();
 
             try {
-                long bookId;
-                if (data.bookId == null) {
-                    bookId = dataRepository.getTargetBook(this).getBook().getId();
+                if (data.notePlace != null && data.payload != null) {
+                    noteFragment = NoteFragment.forNewNote(data.notePlace, data.payload, true);
                 } else {
-                    bookId = data.bookId;
-                }
+                    long bookId;
+                    if (data.bookId == null) {
+                        bookId = dataRepository.getTargetBook(this).getBook().getId();
+                    } else {
+                        bookId = data.bookId;
+                    }
 
-                noteFragment = NoteFragment.forNewNote(
-                        new NotePlace(bookId), data.title, data.content);
+                    noteFragment = NoteFragment.forNewNote(
+                            new NotePlace(bookId), data.title, data.content);
+                }
 
                 getSupportFragmentManager()
                         .beginTransaction()
@@ -271,10 +319,18 @@ public class ShareActivity extends CommonActivity
     }
 
     public static PendingIntent createNewNotePendingIntent(Context context, String category, SavedSearch savedSearch) {
+        return createNewNotePendingIntent(context, category, savedSearch, null);
+    }
+
+    public static PendingIntent createNewNotePendingIntent(Context context, String category, SavedSearch savedSearch, String captureTemplateId) {
         Intent resultIntent = createNewNoteIntent(context);
 
         // For distinguishing pending events
         resultIntent.addCategory(category);
+
+        if (captureTemplateId != null && !captureTemplateId.isEmpty()) {
+            resultIntent.putExtra(AppIntent.EXTRA_CAPTURE_TEMPLATE_ID, captureTemplateId);
+        }
 
         if (savedSearch != null) {
             resultIntent.putExtra(AppIntent.EXTRA_QUERY_STRING, savedSearch.getQuery());
@@ -337,6 +393,8 @@ public class ShareActivity extends CommonActivity
         String title;
         String content;
         Long bookId = null;
+        NotePlace notePlace = null;
+        NotePayload payload = null;
     }
 
     /**
