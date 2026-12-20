@@ -26,7 +26,6 @@ import androidx.test.espresso.matcher.ViewMatchers.withHint
 import com.orgzly.R
 import com.orgzly.android.AppIntent
 import com.orgzly.android.OrgzlyTest
-import com.orgzly.android.RetryTestRule
 import com.orgzly.android.espresso.util.EspressoUtils.onNoteInBook
 import com.orgzly.android.ui.main.MainActivity
 import org.hamcrest.Matchers.allOf
@@ -35,17 +34,12 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 class NoteTagsPopupTest : OrgzlyTest() {
     private lateinit var scenario: ActivityScenario<MainActivity>
-
-    @Rule
-    @JvmField
-    val mRetryTestRule = RetryTestRule()
 
     @Before
     override fun setUp() {
