@@ -158,6 +158,11 @@
         </activity>
 
         <activity
+            android:name=".android.ui.repo.singledocument.SingleDocumentRepoActivity"
+            android:windowSoftInputMode="stateAlwaysHidden|adjustResize">
+        </activity>
+
+        <activity
             android:name=".android.ui.repo.BrowserActivity"
             android:windowSoftInputMode="stateAlwaysHidden">
         </activity>

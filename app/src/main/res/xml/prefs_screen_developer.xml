@@ -12,6 +12,12 @@
         android:defaultValue="@bool/pref_default_git_is_enabled" />
 
     <SwitchPreference
+        android:key="@string/pref_key_single_document_is_enabled"
+        android:title="@string/single_document_repository_type"
+        android:summary="@string/in_development"
+        android:defaultValue="@bool/pref_default_single_document_is_enabled" />
+
+    <SwitchPreference
         android:key="@string/pref_key_log_major_events"
         android:title="@string/log_major_events"
         android:defaultValue="@bool/pref_default_log_major_events" />

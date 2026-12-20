@@ -1115,6 +1115,18 @@ public class AppPreferences {
     public static void gitIsEnabled(Context context, Boolean value) {
         getDefaultSharedPreferences(context).edit().putBoolean(context.getResources().getString(R.string.pref_key_git_is_enabled), value).apply();
     }
+
+    public static boolean singleDocumentIsEnabled(Context context) {
+        return getDefaultSharedPreferences(context).getBoolean(
+                context.getResources().getString(R.string.pref_key_single_document_is_enabled),
+                context.getResources().getBoolean(R.bool.pref_default_single_document_is_enabled));
+    }
+
+    // Added for test purposes
+    public static void singleDocumentIsEnabled(Context context, Boolean value) {
+        String key = context.getResources().getString(R.string.pref_key_single_document_is_enabled);
+        getDefaultSharedPreferences(context).edit().putBoolean(key, value).apply();
+    }
     
     public static String defaultRepositoryStorageDirectory(Context context) {
         // Use app-specific external storage to avoid EPERM from FUSE on public external storage

@@ -172,6 +172,17 @@
     <string name="canceled">Canceled</string>
     <string name="canceling">Canceling…</string>
     <string name="directory">Directory</string>
+    <string name="single_document">Single file</string>
+    <string name="single_document_no_file_selected">Select a file first</string>
+    <string name="single_document_permission_not_granted">The storage provider does not allow keeping access to this file</string>
+    <string name="single_document_access_lost">Access to the file was lost. Open the repository and pick the same file again.</string>
+    <string name="single_document_unreadable_name">Could not read the name of the file</string>
+    <string name="single_document_not_org_file">%s is not an Org file</string>
+    <string name="single_document_holds_only">This repository only holds %1$s, not %2$s</string>
+    <string name="single_document_cannot_overwrite">Could not open %1$s for overwriting: %2$s</string>
+    <string name="single_document_read_back_differs">%s was saved, but reading it back returned different content</string>
+    <string name="single_document_cannot_rename">A notebook in a single-file repository is named after its file and cannot be renamed</string>
+    <string name="single_document_cannot_delete">A single-file repository does not delete its file. Delete the notebook again, leaving its linked file in place.</string>
 
     <string name="fragment_repo_dropbox_directory_desc">Directory inside Dropbox (e.g. “/Documents/Orgzly”)</string>
     <string name="directory_uri">Directory URI</string>
@@ -696,6 +707,7 @@
 
     <string name="developer_options">Developer options</string>
     <string name="git_repository_type">Git repository type</string>
+    <string name="single_document_repository_type">Single file repository type</string>
     <string name="in_development">In development</string>
 
     <string name="select_notebook">Select notebook</string>

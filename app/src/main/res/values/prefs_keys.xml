@@ -644,6 +644,9 @@
     <string name="pref_key_git_is_enabled" translatable="false">pref_key_git_is_enabled</string>
     <bool name="pref_default_git_is_enabled" translatable="false">false</bool>
 
+    <string name="pref_key_single_document_is_enabled" translatable="false">pref_key_single_document_is_enabled</string>
+    <bool name="pref_default_single_document_is_enabled" translatable="false">false</bool>
+
     <string name="pref_key_log_major_events" translatable="false">pref_key_log_major_events</string>
     <bool name="pref_default_log_major_events" translatable="false">false</bool>
 
