@@ -6,6 +6,7 @@ import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import com.orgzly.R
 import com.orgzly.android.App
+import com.orgzly.android.data.BookWorkflow
 import com.orgzly.android.data.DataRepository
 import com.orgzly.android.data.LogDonePolicy
 import com.orgzly.android.data.mappers.OrgMapper
@@ -88,7 +89,8 @@ class NoteViewModel(
             }
 
             notePayload = if (isNew()) {
-                payload ?: NoteBuilder.newPayload(App.getAppContext(), title.orEmpty(), content)
+                (payload ?: NoteBuilder.newPayload(App.getAppContext(), title.orEmpty(), content))
+                    .let { it.copy(state = dataRepository.newNoteStateIn(bookId, it.state)) }
             } else {
                 dataRepository.getNotePayload(noteId)
             }
@@ -195,6 +197,7 @@ class NoteViewModel(
                 App.getAppContext(),
                 it,
                 state,
+                BookWorkflow.doneKeywords(App.getAppContext(), bookView.value?.book?.preface),
                 LogDonePolicy.resolve(
                     loggingProperty(it),
                     bookView.value?.book?.preface,
@@ -307,6 +310,15 @@ class NoteViewModel(
     }
 
     fun setBook(b: BookView) {
+        val context = App.getAppContext()
+
+        notePayload = notePayload?.let {
+            it.copy(state = BookWorkflow.stateIn(
+                BookWorkflow.of(context, b.book.preface),
+                it.state,
+                BookWorkflow.of(context, bookView.value?.book?.preface)))
+        }
+
         bookId = b.book.id
         bookView.value = b
     }

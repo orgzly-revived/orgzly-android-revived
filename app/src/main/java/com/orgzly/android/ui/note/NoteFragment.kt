@@ -830,7 +830,8 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
             }
 
             R.id.state_button -> {
-                val states = NoteStates.fromPreferences(requireContext())
+                val states = NoteStates.fromBook(
+                    requireContext(), viewModel.bookView.value?.book?.preface)
 
                 val keywords = states.array
 
@@ -1169,7 +1170,11 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
      * TODO: Should be setPosition and allow filing under specific note
      */
     private fun setBook(newBook: BookView) {
+        updatePayloadFromViews()
+
         viewModel.setBook(newBook)
+
+        updateViewsFromPayload()
 
         val title = BookUtils.getFragmentTitleForBook(viewModel.bookView.value?.book)
         binding.breadcrumbsText.text = title
