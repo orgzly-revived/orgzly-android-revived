@@ -25,7 +25,9 @@ import com.orgzly.android.db.entity.NoteView
 import com.orgzly.android.prefs.AppPreferences
 import com.orgzly.android.sync.SyncRunner
 import com.orgzly.android.ui.DisplayManager
+import com.orgzly.android.ui.NotePlace
 import com.orgzly.android.ui.OnViewHolderClickListener
+import com.orgzly.android.ui.Place
 import com.orgzly.android.ui.SelectableItemAdapter
 import com.orgzly.android.ui.compose.base.createFragmentComposeView
 import com.orgzly.android.ui.notes.ItemGestureDetector
@@ -230,7 +232,7 @@ class SearchFragment : QueryFragment(), OnViewHolderClickListener<NoteView> {
             inflateMenu(R.menu.query_cab_top)
 
             // Hide buttons that can't be used when multiple notes are selected
-            listOf(R.id.focus).forEach { id ->
+            listOf(R.id.focus, R.id.new_note).forEach { id ->
                 menu.findItem(id)?.isVisible = viewAdapter.getSelection().count == 1
             }
 
@@ -241,7 +243,12 @@ class SearchFragment : QueryFragment(), OnViewHolderClickListener<NoteView> {
             }
 
             setOnMenuItemClickListener { menuItem ->
-                handleActionItemClick(viewAdapter.getSelection().getIds(), menuItem.itemId)
+                when (menuItem.itemId) {
+                    R.id.new_note_above -> newNoteRelativeToSelection(Place.ABOVE)
+                    R.id.new_note_under -> newNoteRelativeToSelection(Place.UNDER)
+                    R.id.new_note_below -> newNoteRelativeToSelection(Place.BELOW)
+                    else -> handleActionItemClick(viewAdapter.getSelection().getIds(), menuItem.itemId)
+                }
                 true
             }
 
@@ -249,6 +256,12 @@ class SearchFragment : QueryFragment(), OnViewHolderClickListener<NoteView> {
             title = viewAdapter.getSelection().count.toString()
             subtitle = null
         }
+    }
+
+    private fun newNoteRelativeToSelection(place: Place) {
+        val noteId = viewAdapter.getSelection().getIds().singleOrNull() ?: return
+        val note = viewAdapter.currentList.firstOrNull { it.note.id == noteId }?.note ?: return
+        listener?.onNoteNewRequest(NotePlace(note.position.bookId, note.id, place))
     }
 
     private fun bottomToolbarToMainSelection() {
