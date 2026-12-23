@@ -21,8 +21,10 @@ class EventsInNote(private val originalTitle: String, private val originalConten
     private fun parseString(str: String?): List<EventPosition> {
         return ArrayList<EventPosition>().apply {
             if (!str.isNullOrEmpty()) {
+                val verbatim = VERBATIM_P.findAll(str).map { it.range }.toList()
                 val m = OrgPatterns.DT_OR_RANGE_P.matcher(str)
                 while (m.find()) {
+                    if (verbatim.any { m.start() in it }) continue
                     val range = OrgRange.parse(m.group())
                     if (range.startTime.isActive) {
                         add(EventPosition(range, m.start(), m.end()))
@@ -71,4 +73,15 @@ class EventsInNote(private val originalTitle: String, private val originalConten
     }
 
     data class EventPosition(val event: OrgRange, val start: Int, val end: Int)
+
+    companion object {
+        /**
+         * Text that Org shows as is, so timestamps in it are not events:
+         * fixed-width lines (starting with ": " or a lone ":") and #+BEGIN_... #+END_... blocks.
+         */
+        private val VERBATIM_P = Regex(
+            """^[ \t]*:(?:[ \t][^\n]*)?$|^[ \t]*#\+begin_(\S+).*?^[ \t]*#\+end_\1\b[^\n]*$""",
+            setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+        )
+    }
 }
