@@ -27,13 +27,17 @@ class RetryTestRule(val retryCount: Int = 10) : TestRule {
                 for (i in 0 until retryCount) {
                     try {
                         base.evaluate()
+                        if (i > 0) {
+                            Log.w(TAG, "${description.displayName} passed on attempt ${i + 1}")
+                        }
                         return
                     } catch (t: Throwable) {
                         caughtThrowable = t
                         if (caughtThrowable is AssumptionViolatedException) {
                             throw caughtThrowable
                         }
-                        Log.e(TAG, description.displayName + ": run " + (i + 1) + " failed")
+                        val message = "${description.displayName}: run ${i + 1} failed"
+                        Log.e(TAG, message, if (i == 0) t else null)
                     }
                 }
 

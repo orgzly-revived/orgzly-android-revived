@@ -58,6 +58,25 @@ show_progress() {
     done
 }
 
+# Gradle keeps per-test Logcat files even when a retry succeeds.
+report_retries() {
+    local results=app/build/outputs/androidTest-results/connected
+    [[ -d "$results" ]] || return 0
+    find "$results" -type f -name 'logcat-*.txt' -exec awk '
+        / E RetryTestRule: / {
+            if (!found++) print "::group::Retry failures"
+            print
+        }
+        / W RetryTestRule: .* passed on attempt [0-9]+$/ {
+            sub(/^.* W RetryTestRule: /, "")
+            gsub(/%/, "%25")
+            print "::warning::" $0
+        }
+        END { if (found) print "::endgroup::" }
+    ' {} +
+}
+trap report_retries EXIT
+
 ./gradlew --no-configuration-cache "connected${1}DebugAndroidTest" \
     -Pandroid.testInstrumentationRunnerArguments.listener=com.orgzly.android.StalledTestListener \
     --no-watch-fs --build-cache --info 2>&1 | show_progress || {
