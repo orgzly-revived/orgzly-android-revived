@@ -89,7 +89,7 @@ class GitRepoTest : SyncRepoTest {
     }
 
     @Test
-    @Config(sdk = [30, 32, 33])
+    @Config(sdk = [30, 32, 36])
     fun testInitialization_preservesDeltaCompressionOnOtherAndroidVersions() {
         Git.open(gitWorkingTree).use { git ->
             assertNull(git.repository.config.getString("pack", null, "deltaCompression"))
