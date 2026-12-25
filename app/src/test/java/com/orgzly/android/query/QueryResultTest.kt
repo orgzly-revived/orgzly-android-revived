@@ -615,4 +615,85 @@ class QueryResultTest {
         assertThat(results[1].note.title, `is`("Note C"))
         assertThat(results[2].note.title, `is`("Note A"))
     }
+
+    private fun setupBookWithProperties() {
+        setupBook("notebook-1",
+            """* Note A
+                |:PROPERTIES:
+                |:ID: abc123
+                |:CUSTOM_ID: custom value
+                |:END:
+                |** Note Child
+                |* TODO Note B
+                |:PROPERTIES:
+                |:ID: def456
+                |:END:
+                |* Note C
+                |""".trimMargin())
+    }
+
+    @Test
+    fun testSearchByPropertyValue() {
+        setupBookWithProperties()
+
+        val results = searchNotes("pr.ID=abc123")
+
+        assertThat(results.size, `is`(1))
+        assertThat(results[0].note.title, `is`("Note A"))
+    }
+
+    @Test
+    fun testSearchByPropertyNameCaseInsensitive() {
+        setupBookWithProperties()
+
+        val results = searchNotes("pr.id=ABC123")
+
+        assertThat(results.size, `is`(1))
+        assertThat(results[0].note.title, `is`("Note A"))
+    }
+
+    @Test
+    fun testSearchByPropertyExistence() {
+        setupBookWithProperties()
+
+        val results = searchNotes("pr.ID")
+
+        assertThat(results.size, `is`(2))
+        assertThat(results[0].note.title, `is`("Note A"))
+        assertThat(results[1].note.title, `is`("Note B"))
+    }
+
+    @Test
+    fun testSearchByNegatedProperty() {
+        setupBookWithProperties()
+
+        val results = searchNotes(".pr.ID=abc123")
+
+        assertThat(results.size, `is`(3))
+        assertThat(results[0].note.title, `is`("Note Child"))
+        assertThat(results[1].note.title, `is`("Note B"))
+        assertThat(results[2].note.title, `is`("Note C"))
+    }
+
+    @Test
+    fun testSearchByQuotedPropertyValue() {
+        setupBookWithProperties()
+
+        for (query in listOf("pr.\"CUSTOM_ID=custom value\"", "pr.CUSTOM_ID=\"custom value\"")) {
+            val results = searchNotes(query)
+
+            assertThat(query, results.size, `is`(1))
+            assertThat(query, results[0].note.title, `is`("Note A"))
+        }
+    }
+
+    @Test
+    fun testSearchByPropertyCombinedWithState() {
+        setupBookWithProperties()
+
+        val results = searchNotes("pr.ID=def456 i.todo")
+
+        assertThat(results.size, `is`(1))
+        assertThat(results[0].note.title, `is`("Note B"))
+    }
 }

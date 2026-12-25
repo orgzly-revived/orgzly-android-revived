@@ -1,6 +1,7 @@
 package com.orgzly.android.query.user
 
 import com.orgzly.android.query.Condition
+import com.orgzly.android.query.PropertyFilter
 import com.orgzly.android.query.Query
 import com.orgzly.android.query.QueryInterval
 import com.orgzly.android.query.Relation
@@ -35,6 +36,7 @@ class SimpleFilterMapperTest {
         assertTrue(simpleQuery.filter.state.isEmpty())
         assertNull(simpleQuery.filter.priority)
         assertTrue(simpleQuery.filter.tags.isEmpty())
+        assertTrue(simpleQuery.filter.properties.isEmpty())
         assertNull(simpleQuery.filter.event)
         assertEquals(SimpleSortOrder.DEFAULT, simpleQuery.filter.sortOrder)
     }
@@ -328,6 +330,94 @@ class SimpleFilterMapperTest {
         val query = mapper.toQuery("\".it.done\"", filter)
         val conditions = (query.condition as Condition.And).operands
         assertTrue(conditions.contains(Condition.HasText(".it.done", true)))
+    }
+
+    @Test
+    fun `fromQuery - property conditions`() {
+        val query = mapper.fromQuery(
+            InternalQueryParser().parse("pr.ID=abc pr.TAG pr.EMPTY= .pr.OTHER=x")
+        )
+
+        assertEquals(
+            listOf(
+                PropertyFilter("ID", "abc"),
+                PropertyFilter("TAG"),
+                // Empty values are normalized to "any value" in the simple filter.
+                PropertyFilter("EMPTY"),
+                PropertyFilter("OTHER", "x", true),
+            ),
+            query.filter.properties
+        )
+    }
+
+    @Test
+    fun `toQuery - property conditions`() {
+        val filter = SimpleFilter(
+            properties = listOf(
+                PropertyFilter("ID", "abc"),
+                PropertyFilter("TAG"),
+                PropertyFilter("EMPTY", ""),
+                PropertyFilter("OTHER", "x", true),
+            )
+        )
+
+        val query = mapper.toQuery("", filter)
+        val conditions = (query.condition as Condition.And).operands
+
+        assertTrue(conditions.contains(Condition.HasProperty("ID", "abc")))
+        assertTrue(conditions.contains(Condition.HasProperty("TAG", null)))
+        assertTrue(conditions.contains(Condition.HasProperty("EMPTY", null)))
+        assertTrue(conditions.contains(Condition.HasProperty("OTHER", "x", true)))
+    }
+
+    @Test
+    fun `property condition round trip`() {
+        val filter = SimpleFilter(
+            properties = listOf(
+                PropertyFilter("ID", "abc"),
+                PropertyFilter("TAG"),
+                PropertyFilter("OTHER", "x", true),
+            )
+        )
+
+        val queryString = DottedQueryBuilder().build(mapper.toQuery("", filter))
+
+        assertEquals(
+            "pr.ID=abc pr.TAG .pr.OTHER=x",
+            queryString
+        )
+        assertEquals(
+            filter.properties,
+            mapper.fromQuery(InternalQueryParser().parse(queryString)).filter.properties
+        )
+    }
+
+    @Test
+    fun `toQuery - ignores blank property names`() {
+        val filter = SimpleFilter(
+            properties = listOf(
+                PropertyFilter("", "ignored"),
+                PropertyFilter("ID", "abc"),
+            )
+        )
+
+        val conditions = (mapper.toQuery("", filter).condition as Condition.And).operands
+
+        assertEquals(
+            listOf(Condition.HasProperty("ID", "abc")),
+            conditions.filterIsInstance<Condition.HasProperty>()
+        )
+    }
+
+    @Test
+    fun `toQuery - sanitises search field property`() {
+        val filter = SimpleFilter()
+
+        for (text in listOf("pr.ID=abc", ".pr.ID=abc")) {
+            val query = mapper.toQuery(text, filter)
+            val conditions = (query.condition as Condition.And).operands
+            assertTrue(conditions.contains(Condition.HasText(text, true)))
+        }
     }
 }
 

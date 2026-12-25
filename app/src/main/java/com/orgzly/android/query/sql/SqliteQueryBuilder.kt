@@ -245,6 +245,19 @@ class SqliteQueryBuilder(
                 not(expr.not, "LOWER(COALESCE(priority, '')) = ?")
             }
 
+            is Condition.HasProperty -> {
+                arguments.add(expr.name)
+
+                val match = if (expr.value == null) {
+                    "p.name = ? COLLATE NOCASE"
+                } else {
+                    arguments.add(expr.value)
+                    "p.name = ? COLLATE NOCASE AND p.value = ? COLLATE NOCASE"
+                }
+
+                not(expr.not, "EXISTS(SELECT 1 FROM note_properties p WHERE p.note_id = id AND $match)")
+            }
+
             is Condition.HasTag -> {
                 repeat(2) { arguments.add("%${expr.tag}%") }
                 not(expr.not, "(COALESCE(tags, '') LIKE ? OR COALESCE(inherited_tags, '') LIKE ?)")
