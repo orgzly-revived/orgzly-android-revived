@@ -310,6 +310,66 @@ class QueryTest(private val param: Parameter) {
                             expectedQueryString = "s.none",
                             expectedSqlSelection = "(scheduled_time_timestamp IS NULL)"
                     ),
+                    Parameter(
+                            queryString = "pr.ID=abc",
+                            expectedQueryString = "pr.ID=abc",
+                            expectedSqlSelection = "(EXISTS(SELECT 1 FROM note_properties p WHERE p.note_id = id AND p.name = ? COLLATE NOCASE AND p.value = ? COLLATE NOCASE))",
+                            expectedSelectionArgs = listOf("ID", "abc")
+                    ),
+                    Parameter(
+                            queryString = "pr.ID",
+                            expectedQueryString = "pr.ID",
+                            expectedSqlSelection = "(EXISTS(SELECT 1 FROM note_properties p WHERE p.note_id = id AND p.name = ? COLLATE NOCASE))",
+                            expectedSelectionArgs = listOf("ID")
+                    ),
+                    Parameter(
+                            queryString = ".pr.ID=abc",
+                            expectedQueryString = ".pr.ID=abc",
+                            expectedSqlSelection = "(NOT(EXISTS(SELECT 1 FROM note_properties p WHERE p.note_id = id AND p.name = ? COLLATE NOCASE AND p.value = ? COLLATE NOCASE)))",
+                            expectedSelectionArgs = listOf("ID", "abc")
+                    ),
+                    Parameter(
+                            queryString = "pr.ID=",
+                            expectedQueryString = "pr.ID=",
+                            expectedSqlSelection = "(EXISTS(SELECT 1 FROM note_properties p WHERE p.note_id = id AND p.name = ? COLLATE NOCASE AND p.value = ? COLLATE NOCASE))",
+                            expectedSelectionArgs = listOf("ID", "")
+                    ),
+                    Parameter(
+                            queryString = "pr.\"CREATED=2026-01-01 10:00\"",
+                            expectedQueryString = "pr.\"CREATED=2026-01-01 10:00\"",
+                            expectedSqlSelection = "(EXISTS(SELECT 1 FROM note_properties p WHERE p.note_id = id AND p.name = ? COLLATE NOCASE AND p.value = ? COLLATE NOCASE))",
+                            expectedSelectionArgs = listOf("CREATED", "2026-01-01 10:00")
+                    ),
+                    Parameter(
+                            queryString = "pr.ID=\"value with spaces\"",
+                            expectedQueryString = "pr.\"ID=value with spaces\"",
+                            expectedSqlSelection = "(EXISTS(SELECT 1 FROM note_properties p WHERE p.note_id = id AND p.name = ? COLLATE NOCASE AND p.value = ? COLLATE NOCASE))",
+                            expectedSelectionArgs = listOf("ID", "value with spaces")
+                    ),
+                    Parameter(
+                            queryString = "pr.\"ID=value)\"",
+                            expectedQueryString = "pr.\"ID=value)\"",
+                            expectedSqlSelection = "(EXISTS(SELECT 1 FROM note_properties p WHERE p.note_id = id AND p.name = ? COLLATE NOCASE AND p.value = ? COLLATE NOCASE))",
+                            expectedSelectionArgs = listOf("ID", "value)")
+                    ),
+                    Parameter(
+                            queryString = "pr.KEY=a=b",
+                            expectedQueryString = "pr.KEY=a=b",
+                            expectedSqlSelection = "(EXISTS(SELECT 1 FROM note_properties p WHERE p.note_id = id AND p.name = ? COLLATE NOCASE AND p.value = ? COLLATE NOCASE))",
+                            expectedSelectionArgs = listOf("KEY", "a=b")
+                    ),
+                    Parameter(
+                            queryString = "pr.ID=abc i.todo",
+                            expectedQueryString = "pr.ID=abc i.todo",
+                            expectedSqlSelection = "(EXISTS(SELECT 1 FROM note_properties p WHERE p.note_id = id AND p.name = ? COLLATE NOCASE AND p.value = ? COLLATE NOCASE) AND COALESCE(state, '') = ?)",
+                            expectedSelectionArgs = listOf("ID", "abc", "TODO")
+                    ),
+                    Parameter(
+                            queryString = ".p.a",
+                            expectedQueryString = ".p.a",
+                            expectedSqlSelection = "(NOT(LOWER(COALESCE(NULLIF(priority, ''), ?)) = ?))",
+                            expectedSelectionArgs = listOf("B", "a")
+                    ),
             )
         }
     }

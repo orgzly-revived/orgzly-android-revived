@@ -16,6 +16,8 @@ sealed class Condition {
     data class HasTag(val tag: String, val not: Boolean = false) : Condition()
     data class HasOwnTag(val tag: String, val not: Boolean = false) : Condition()
 
+    data class HasProperty(val name: String, val value: String? = null, val not: Boolean = false) : Condition()
+
     data class Event(override val interval: QueryInterval, override val relation: Relation) : Condition(), DateCondition
     data class Scheduled(override val interval: QueryInterval, override val relation: Relation) : Condition(), DateCondition
     data class Deadline(override val interval: QueryInterval, override val relation: Relation) : Condition(), DateCondition

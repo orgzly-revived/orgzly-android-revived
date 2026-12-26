@@ -36,6 +36,10 @@ open class DottedQueryParser : QueryParser() {
                 Condition.HasTag(unQuote(match.groupValues[2]), match.groupValues[1].isNotEmpty())
             },
 
+            ConditionMatch("""^(\.)?pr\.(.+)""") { match ->
+                parseProperty(match.groupValues[2], match.groupValues[1].isNotEmpty())
+            },
+
             ConditionMatch("""^(\.)?tn\.(.+)""") { match ->
                 Condition.HasOwnTag(unQuote(match.groupValues[2]), match.groupValues[1].isNotEmpty())
             },

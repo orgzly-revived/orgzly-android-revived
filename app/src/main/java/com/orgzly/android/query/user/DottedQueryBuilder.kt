@@ -42,6 +42,16 @@ open class DottedQueryBuilder {
             is Condition.HasPriority -> "${dot(expr.not)}p.${expr.priority}"
             is Condition.HasSetPriority -> "${dot(expr.not)}ps.${expr.priority}"
 
+            is Condition.HasProperty -> {
+                val payload = if (expr.value == null) {
+                    expr.name
+                } else {
+                    "${expr.name}=${expr.value}"
+                }
+
+                "${dot(expr.not)}pr.${QueryTokenizer.quote(payload, " ()")}"
+            }
+
             is Condition.HasTag -> "${dot(expr.not)}t.${expr.tag}"
             is Condition.HasOwnTag -> "${dot(expr.not)}tn.${expr.tag}"
 
