@@ -9,6 +9,13 @@ data class SimpleQuery(
 )
 
 @Immutable
+data class PropertyFilter(
+    val name: String,
+    val value: String = "",
+    val not: Boolean = false,
+)
+
+@Immutable
 data class SimpleFilter(
     val books: Set<String> = emptySet(),
 
@@ -18,6 +25,8 @@ data class SimpleFilter(
     val priority: String? = null,
 
     val tags: Set<String> = emptySet(),
+
+    val properties: List<PropertyFilter> = emptyList(),
 
     val event: RelativeDateOption? = null,
     val scheduled: RelativeDateOption? = null,
@@ -41,6 +50,8 @@ data class SimpleFilterBuilder(
 
     val tags: MutableSet<String> = mutableSetOf(),
 
+    val properties: MutableList<PropertyFilter> = mutableListOf(),
+
     var event: RelativeDateOption? = null,
     var scheduled: RelativeDateOption? = null,
     var deadline: RelativeDateOption? = null,
@@ -58,6 +69,7 @@ data class SimpleFilterBuilder(
         state = state,
         priority = priority,
         tags = tags.toSet(),
+        properties = properties.toList(),
         event = event,
         scheduled = scheduled,
         deadline = deadline,

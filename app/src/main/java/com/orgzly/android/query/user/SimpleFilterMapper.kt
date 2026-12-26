@@ -4,6 +4,7 @@ import android.util.Log
 import com.orgzly.android.query.Condition
 import com.orgzly.android.query.DateCondition
 import com.orgzly.android.query.Options
+import com.orgzly.android.query.PropertyFilter
 import com.orgzly.android.query.Query
 import com.orgzly.android.query.QueryInterval
 import com.orgzly.android.query.QueryParser
@@ -96,6 +97,10 @@ class SimpleFilterMapper @Inject constructor(
                     result.tags += c.tag
                 }
 
+                is Condition.HasProperty -> {
+                    result.properties += PropertyFilter(c.name, c.value.orEmpty(), c.not)
+                }
+
                 else -> {
                     throw UnsupportedSimpleFilterException(
                         "Unsupported condition: $c"
@@ -138,6 +143,17 @@ class SimpleFilterMapper @Inject constructor(
             addOrJoinedConditions(filter.state.map { Condition.HasState(it) })
             filter.priority?.let { add(Condition.HasPriority(it)) }
             addAll(filter.tags.map { Condition.HasTag(it) })
+            addAll(
+                filter.properties
+                    .filter { it.name.isNotBlank() }
+                    .map {
+                        Condition.HasProperty(
+                            it.name,
+                            it.value.takeIf { value -> value.isNotEmpty() },
+                            it.not
+                        )
+                    }
+            )
 
             addDateConditions(filter.event) { i, r -> Condition.Event(i, r) }
             addDateConditions(filter.scheduled) { i, r -> Condition.Scheduled(i, r) }
