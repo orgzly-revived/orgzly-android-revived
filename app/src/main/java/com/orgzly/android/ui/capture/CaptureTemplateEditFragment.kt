@@ -256,7 +256,8 @@ class CaptureTemplateEditFragment : Fragment() {
             state = state,
             priority = priority,
             tags = binding.templateTags.text?.toString()?.trim() ?: "",
-            isScheduled = binding.templateScheduled.isChecked
+            isScheduled = binding.templateScheduled.isChecked,
+            useDatetree = binding.templateUseDatetree.isChecked
         )
 
         val templates = AppPreferences.captureTemplates(requireContext()).toMutableList()

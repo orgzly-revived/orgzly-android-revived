@@ -1548,10 +1548,38 @@ class DataRepository @Inject constructor(
         val state = newNoteStateIn(target.bookId, payload.state)
 
         return db.runInTransaction(Callable {
-            createNote(payload.copy(state = state), target, createdAt)
+            val new_payload = payload.copy(state = state)
+            val parent = target.datetreeParent
+            if (parent == null) {
+                createNote(new_payload, target, createdAt)
+            } else {
+                createDatetreeEntry(target.bookId, GregorianCalendar(), new_payload, createdAt, parent)
+            }
         })
     }
+    private fun createDatetreeEntry(
+           bookId: Long, date: Calendar, payload: NotePayload, time: Long, parentPath: String
+       ): Note {
+           if (getBook(bookId) == null) throw IOException(resources.getString(R.string.book_does_not_exist_anymore))
+           var parent: Note? = null
+           for (heading in parentPath.split('/').filter { it.isNotEmpty() }) {
+               val siblings = parent?.let { getNoteChildren(it.id) } ?: getTopLevelNotes(bookId)
+               val place = parent?.let { NotePlace(bookId, it.id, Place.UNDER) } ?: NotePlace(bookId)
+               parent = siblings.firstOrNull { it.title == heading }
+                   ?: createNote(NotePayload(heading), place, time, honorPrepend = false)
+           }
+           val year = "%04d".format(Locale.ROOT, date.get(Calendar.YEAR))
+           val month = "$year-%02d".format(Locale.ROOT, date.get(Calendar.MONTH) + 1)
+           val day = "$month-%02d".format(Locale.ROOT, date.get(Calendar.DAY_OF_MONTH))
+           val monthName = date.getDisplayName(Calendar.MONTH, Calendar.LONG, Locale.ENGLISH)
+           val dayName = date.getDisplayName(Calendar.DAY_OF_WEEK, Calendar.LONG, Locale.ENGLISH)
+           val yearNote = datetreeHeading(bookId, parent, year, year, time)
+           val monthNote = datetreeHeading(bookId, yearNote, month, "$month $monthName", time)
+           val dayNote = datetreeHeading(bookId, monthNote, day, "$day $dayName", time)
+           return createNote(payload, NotePlace(bookId, dayNote.id, Place.UNDER), time)
+       }
 
+<<<<<<< HEAD
     /** [state], picked against the app's states, as notebook [bookId] can hold it. */
     fun newNoteStateIn(bookId: Long, state: String?): String? =
         BookWorkflow.stateIn(
@@ -1560,6 +1588,33 @@ class DataRepository @Inject constructor(
             StateWorkflows(AppPreferences.states(context)))
 
     private fun createNote(notePayload: NotePayload, target: NotePlace, time: Long): Note {
+=======
+       fun datetreeHeading(bookId: Long, parent: Note?, key: String, title: String, time: Long): Note {
+           val siblings = if (parent == null) getTopLevelNotes(bookId) else getNoteChildren(parent.id)
+           // this might be a bit brittle and warrants a key datastructure, but this seems lightweight
+           val keyPattern = when (key.length) {
+               4 -> Regex("[0-9]{4}")
+               7 -> Regex("[0-9]{4}-[0-9]{2}")
+               else -> Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
+           }
+           val datedSiblings = siblings.mapNotNull { sibling ->
+               val siblingKey = if (key.length == 4) sibling.title else sibling.title.substringBefore(' ')
+               if (keyPattern.matches(siblingKey)) siblingKey to sibling else null
+           }
+           datedSiblings.firstOrNull { it.first == key }?.let { return it.second }
+
+           val next = datedSiblings.firstOrNull { it.first > key }?.second
+           val previous = datedSiblings.lastOrNull()?.second
+           val place = when {
+               next != null -> NotePlace(bookId, next.id, Place.ABOVE)
+               previous != null -> NotePlace(bookId, previous.id, Place.BELOW)
+               parent != null -> NotePlace(bookId, parent.id, Place.UNDER)
+               else -> NotePlace(bookId)
+           }
+           return createNote(NotePayload(title), place, time, honorPrepend = false)
+       }
+    private fun createNote(notePayload: NotePayload, target: NotePlace, time: Long, honorPrepend : Boolean = true): Note {
+>>>>>>> bbf947bc (...and I think that's a feature)
         if (BuildConfig.LOG_DEBUG) LogUtils.d(TAG, notePayload, target, time)
 
         var targetNote = if (target.place != Place.UNSPECIFIED) {

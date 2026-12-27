@@ -855,6 +855,7 @@
     <string name="template_priority">Initial priority</string>
     <string name="template_tags">Initial tags</string>
     <string name="template_scheduled">Schedule for today</string>
+    <string name="template_use_datetree">Use datetree</string>
     <string name="select_capture_template">Select template</string>
     <string name="capture_template_saved">Template saved</string>
     <string name="capture_template_deleted">Template deleted</string>
