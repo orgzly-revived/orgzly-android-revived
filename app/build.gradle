@@ -140,9 +140,7 @@ dependencies {
     implementation "androidx.localbroadcastmanager:localbroadcastmanager:$versions.android_localbroadcastmanager"
 
     // UI
-    implementation "androidx.cardview:cardview:$versions.android_cardview"
     implementation "androidx.recyclerview:recyclerview:$versions.android_recyclerview"
-    implementation "androidx.viewpager:viewpager:$versions.android_viewpager"
     implementation "androidx.constraintlayout:constraintlayout:$versions.android_constraint_layout"
     implementation "androidx.preference:preference-ktx:$versions.android_preference"
     implementation "com.google.android.material:material:$versions.android_material"
@@ -235,7 +233,7 @@ dependencies {
     implementation("androidx.security:security-crypto:$versions.security_crypto") {
         because 'SSH key generation'
     }
-    implementation("androidx.biometric:biometric-ktx:$versions.biometric_ktx") {
+    implementation("androidx.biometric:biometric:$versions.biometric") {
         because 'Protect SSH key with biometric prompt'
     }
 }

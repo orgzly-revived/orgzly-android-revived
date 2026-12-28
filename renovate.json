@@ -4,7 +4,7 @@
     "config:best-practices"
   ],
   "prConcurrentLimit": 2,
-  "ignoreDeps": ["com.android.tools.build:gradle"],
+  "ignoreDeps": ["com.android.tools.build:gradle", "com.android.legacy-kapt"],
   "minimumReleaseAge": "30 days",
   "internalChecksFilter": "strict"
 }
