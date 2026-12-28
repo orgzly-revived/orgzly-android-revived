@@ -611,11 +611,12 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
         for (i in 0 until binding.propertiesContainer.childCount) {
             val property = binding.propertiesContainer.getChildAt(i)
 
-            val name = (property.findViewById<View>(R.id.name) as TextView).text
+            // Keyboards often add a space after an autocompleted word, which would end up in the name
+            val name = (property.findViewById<View>(R.id.name) as TextView).text.toString().trim()
             val value = (property.findViewById<View>(R.id.value) as TextView).text
 
-            if (!TextUtils.isEmpty(name)) { // Ignore property with no name
-                properties.put(name.toString(), value.toString())
+            if (name.isNotEmpty()) { // Ignore property with no name
+                properties.put(name, value.toString())
             }
         }
 
