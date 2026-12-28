@@ -48,14 +48,24 @@ object ActivityUtils {
         activity.startActivity(intent)
     }
 
+    /**
+     * @param finishAfterNote close the app when the note is closed, instead of going back to its notebook
+     */
     @JvmStatic
-    fun mainActivityPendingIntent(context: Context, bookId: Long, noteId: Long): PendingIntent {
-        if (BuildConfig.LOG_DEBUG) LogUtils.d(TAG, bookId, noteId)
+    @JvmOverloads
+    fun mainActivityPendingIntent(context: Context, bookId: Long, noteId: Long, finishAfterNote: Boolean = false): PendingIntent {
+        if (BuildConfig.LOG_DEBUG) LogUtils.d(TAG, bookId, noteId, finishAfterNote)
 
         val intent = Intent.makeRestartActivityTask(ComponentName(context, MainActivity::class.java))
 
         intent.putExtra(AppIntent.EXTRA_BOOK_ID, bookId)
         intent.putExtra(AppIntent.EXTRA_NOTE_ID, noteId)
+
+        if (finishAfterNote) {
+            intent.putExtra(AppIntent.EXTRA_FINISH_AFTER_NOTE, true)
+            // Keeps it apart from the reminder notification's PendingIntent for the same note
+            intent.addCategory(AppIntent.EXTRA_FINISH_AFTER_NOTE)
+        }
 
         return PendingIntent.getActivity(
             context,
