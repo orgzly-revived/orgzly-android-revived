@@ -1,6 +1,7 @@
 package com.orgzly.android.ui.dndrv
 
 import android.annotation.SuppressLint
+import android.os.Build
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -57,10 +58,23 @@ class NotePopupPreferenceRecyclerListAdapter(
 
         holder.button.setIconResource(action.icon)
 
+        if (action.id != R.id.note_popup_divider) {
+            val label = holder.button.context.getString(action.tooltip)
+            holder.button.contentDescription = label
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                holder.button.tooltipText = label
+            }
+        }
+
         // Start dragging to reposition the item
-        holder.button.setOnTouchListener { _, event ->
-            if (event.action == MotionEvent.ACTION_DOWN) {
-                dragStartListener.onStartDrag(holder)
+        holder.button.setOnTouchListener { view, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> dragStartListener.onStartDrag(holder)
+
+                // Only a tap gets here: once the item moves, the drag takes over and this view gets a cancel instead
+                MotionEvent.ACTION_UP -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && view.tooltipText != null) {
+                    view.performLongClick(event.x, event.y)
+                }
             }
             false
         }
