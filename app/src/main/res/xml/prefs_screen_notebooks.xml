@@ -56,6 +56,14 @@
             android:defaultValue="@string/pref_default_notes_list_density"
             app:useSimpleSummaryProvider="true"/>
 
+        <ListPreference
+            android:key="@string/pref_key_done_note_opacity"
+            android:title="@string/done_note_opacity"
+            android:entries="@array/done_note_opacity"
+            android:entryValues="@array/done_note_opacity_values"
+            android:defaultValue="@string/pref_default_done_note_opacity"
+            app:useSimpleSummaryProvider="true"/>
+
         <SwitchPreference
             android:key="@string/pref_key_display_planning"
             android:title="@string/display_planning_times"

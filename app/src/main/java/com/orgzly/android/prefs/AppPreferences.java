@@ -229,6 +229,13 @@ public class AppPreferences {
                 context.getResources().getString(R.string.pref_default_notebooks_sort_order));
     }
 
+    /** Alpha (0 to 1) for done and archived notes in lists. */
+    public static float doneNoteAlpha(Context context) {
+        return Integer.parseInt(getDefaultSharedPreferences(context).getString(
+                context.getResources().getString(R.string.pref_key_done_note_opacity),
+                context.getResources().getString(R.string.pref_default_done_note_opacity))) / 100f;
+    }
+
     public static String notesListDensity(Context context) {
         return getDefaultSharedPreferences(context).getString(
                 context.getResources().getString(R.string.pref_key_notes_list_density),
