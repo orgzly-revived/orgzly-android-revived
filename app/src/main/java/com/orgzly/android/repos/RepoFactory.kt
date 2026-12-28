@@ -17,7 +17,7 @@ class RepoFactory @Inject constructor(
 
         return when {
             type == RepoType.MOCK.id ->
-                MockRepo(repoWithProps, dbRepoBookRepository)
+                MockRepo(repoWithProps, dbRepoBookRepository, context)
 
             type == RepoType.DROPBOX.id && BuildConfig.IS_DROPBOX_ENABLED ->
                 DropboxRepo(repoWithProps, context)

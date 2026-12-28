@@ -1,5 +1,6 @@
 package com.orgzly.android.repos
 
+import com.orgzly.android.App
 import com.orgzly.android.OrgzlyTest
 import com.orgzly.android.db.entity.Repo
 import org.junit.Assert.assertEquals
@@ -11,7 +12,7 @@ import java.util.HashMap
 
 class RepoIgnoreNodeTest : OrgzlyTest() {
 
-    class MockRepoWithMockIgnoreFile : MockRepo(repoWithProps, null) {
+    class MockRepoWithMockIgnoreFile : MockRepo(repoWithProps, null, App.getAppContext()) {
         override fun openRepoFileInputStream(repoRelativePath: String): InputStream {
             if (repoRelativePath == RepoIgnoreNode.ignore_file()) {
                 val ignoreFileContents = """

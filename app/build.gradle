@@ -140,9 +140,7 @@ dependencies {
     implementation "androidx.localbroadcastmanager:localbroadcastmanager:$versions.android_localbroadcastmanager"
 
     // UI
-    implementation "androidx.cardview:cardview:$versions.android_cardview"
     implementation "androidx.recyclerview:recyclerview:$versions.android_recyclerview"
-    implementation "androidx.viewpager:viewpager:$versions.android_viewpager"
     implementation "androidx.constraintlayout:constraintlayout:$versions.android_constraint_layout"
     implementation "androidx.preference:preference-ktx:$versions.android_preference"
     implementation "com.google.android.material:material:$versions.android_material"
@@ -175,6 +173,7 @@ dependencies {
 
     // Local JVM tests ("unit tests")
     testImplementation(project(":shared-test"))
+    testImplementation "androidx.test:core:$versions.android_test"
     testImplementation "androidx.test.ext:junit:$versions.android_test_ext_junit"
     testImplementation "org.jetbrains.kotlinx:kotlinx-coroutines-test:$versions.kotlin_coroutines"
     testImplementation "org.robolectric:robolectric:$versions.robolectric"
@@ -192,10 +191,11 @@ dependencies {
     androidTestImplementation "de.sven-jacobs:loremipsum:$versions.loremipsum"
     androidTestImplementation 'org.hamcrest:hamcrest:2.2'
 
-    /* For running tests on lower API versions (e.g. 18) to avoid:
+    /* Needed in the tested app itself to avoid:
      * Didn't find class "androidx.test.core.app.InstrumentationActivityInvoker$BootstrapActivity"
+     * Debug only, because its manifest adds exported activities and a permission.
      */
-    implementation "androidx.test:core:$versions.android_test"
+    debugImplementation "androidx.test:core:$versions.android_test"
 
     // Dagger
     implementation "com.google.dagger:dagger:$versions.dagger"
@@ -233,7 +233,7 @@ dependencies {
     implementation("androidx.security:security-crypto:$versions.security_crypto") {
         because 'SSH key generation'
     }
-    implementation("androidx.biometric:biometric-ktx:$versions.biometric_ktx") {
+    implementation("androidx.biometric:biometric:$versions.biometric") {
         because 'Protect SSH key with biometric prompt'
     }
 }

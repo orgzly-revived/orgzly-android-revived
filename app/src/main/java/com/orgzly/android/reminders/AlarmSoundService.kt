@@ -11,7 +11,6 @@ import android.media.AudioAttributes
 import android.os.IBinder
 import android.os.PowerManager
 import android.provider.Settings
-import androidx.test.core.app.ApplicationProvider
 import com.orgzly.android.ui.util.getAudioManager
 
 class AlarmSoundService : Service() {
