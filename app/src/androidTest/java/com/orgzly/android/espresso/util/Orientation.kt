@@ -2,12 +2,16 @@ package com.orgzly.android.espresso.util
 
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import androidx.test.core.app.ActivityScenario
-import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import com.orgzly.android.ui.main.MainActivity
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 internal fun ActivityScenario<MainActivity>.setOrientationAndWait(requestedOrientation: Int) {
     val orientation = when (requestedOrientation) {
@@ -15,17 +19,29 @@ internal fun ActivityScenario<MainActivity>.setOrientationAndWait(requestedOrien
         ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE -> Configuration.ORIENTATION_LANDSCAPE
         else -> error("Unsupported test orientation: $requestedOrientation")
     }
-    onActivity { activity ->
-        activity.requestedOrientation = requestedOrientation
+    // Both onActivity and runOnMainSync can otherwise block the test thread past the deadline.
+    val main = Handler(Looper.getMainLooper())
+    val deadline = SystemClock.uptimeMillis() + 5000
+    fun <T> onMain(action: () -> T): T {
+        val task = FutureTask<T> { action() }
+        main.post(task)
+        try {
+            return task.get(deadline - SystemClock.uptimeMillis(), TimeUnit.MILLISECONDS)
+        } catch (e: TimeoutException) {
+            throw AssertionError("Main thread did not respond while changing orientation to $orientation", e)
+        } finally {
+            // Never interrupt the UI thread or leave a pending rotation for the next test.
+            task.cancel(false)
+            main.removeCallbacks(task)
+        }
     }
 
+    onMain { onActivity { it.requestedOrientation = requestedOrientation } }
+
     // The orientation request returns before Android recreates and lays out the activity.
-    val instrumentation = InstrumentationRegistry.getInstrumentation()
-    val deadline = SystemClock.uptimeMillis() + 5000
     while (SystemClock.uptimeMillis() < deadline) {
-        var ready = false
-        instrumentation.runOnMainSync {
-            ready = ActivityLifecycleMonitorRegistry.getInstance()
+        val ready = onMain {
+            ActivityLifecycleMonitorRegistry.getInstance()
                 .getActivitiesInStage(Stage.RESUMED)
                 .filterIsInstance<MainActivity>()
                 .any { activity ->

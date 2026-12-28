@@ -28,6 +28,7 @@ import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.startsWith;
 
 import android.content.pm.ActivityInfo;
+import android.util.Log;
 import android.widget.DatePicker;
 import android.os.SystemClock;
 
@@ -46,6 +47,8 @@ import org.junit.Rule;
 import org.junit.Test;
 
 public class BookTest extends OrgzlyTest {
+    private static final String TAG = "BookTest";
+
     private ActivityScenario<MainActivity> scenario;
 
     private static final String LONG_CONTENT_NOTE_TITLE = "Note with very long content";
@@ -129,15 +132,19 @@ public class BookTest extends OrgzlyTest {
         // Empty book for tests that need to scroll down to a newly created note
         testUtils.setupBook("Book B", "");
 
+        Log.i(TAG, "Launching MainActivity");
         scenario = ActivityScenario.launch(MainActivity.class);
 
+        Log.i(TAG, "Opening book");
         onView(allOf(withText("book-name"), isDisplayed())).perform(click());
     }
 
     @After
     @Override
     public void tearDown() throws Exception {
+        Log.i(TAG, "Restoring test state");
         super.tearDown();
+        Log.i(TAG, "Closing activity");
         scenario.close();
     }
 
@@ -211,10 +218,14 @@ public class BookTest extends OrgzlyTest {
 
     @Test
     public void testScrollPositionKeptOnRotation() {
+        Log.i(TAG, "Rotating to landscape");
         setOrientationAndWait(scenario, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+        Log.i(TAG, "Scrolling to note 40");
         onNoteInBook(40).check(matches(isDisplayed())); // Scroll to note
 
+        Log.i(TAG, "Rotating to portrait");
         setOrientationAndWait(scenario, ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        Log.i(TAG, "Checking scroll position");
         onView(withText("Note #40.")).check(matches(isDisplayed()));
     }
 
