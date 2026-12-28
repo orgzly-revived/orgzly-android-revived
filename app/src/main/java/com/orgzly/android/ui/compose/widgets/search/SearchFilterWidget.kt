@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.KeyboardActionHandler
@@ -20,9 +22,11 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.insert
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -47,6 +51,7 @@ import cl.emilym.compose.units.rdp
 import com.orgzly.R
 import com.orgzly.android.prefs.AppPreferences
 import com.orgzly.android.prefs.StateWorkflows
+import com.orgzly.android.query.PropertyFilter
 import com.orgzly.android.query.RelativeDateOption
 import com.orgzly.android.query.SimpleFilter
 import com.orgzly.android.query.SimpleSortOrder
@@ -143,6 +148,18 @@ fun SearchFilterWidget(
                 )
             },
             allTags,
+            enabled = enabled
+        )
+
+        PropertiesFilter(
+            filter.properties,
+            {
+                onChange(
+                    filter.copy(
+                        properties = it
+                    )
+                )
+            },
             enabled = enabled
         )
 
@@ -663,6 +680,122 @@ private fun GenericCheckboxFilter(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun PropertiesFilter(
+    properties: List<PropertyFilter>,
+    onPropertiesChange: (List<PropertyFilter>) -> Unit,
+    enabled: Boolean = true
+) {
+    var collapsed by remember { mutableStateOf(true) }
+    FilterCollapsePanel(
+        stringResource(R.string.properties),
+        collapsed,
+        { collapsed = it },
+        properties.isNotEmpty(),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            Modifier.padding(dropdownPadding),
+            verticalArrangement = Arrangement.spacedBy(dropdownVerticalSpacing)
+        ) {
+            properties.forEachIndexed { index, property ->
+                PropertyFilterRow(
+                    property = property,
+                    index = index,
+                    enabled = enabled,
+                    onChange = { updated ->
+                        onPropertiesChange(
+                            properties.toMutableList().also { it[index] = updated }
+                        )
+                    },
+                    onRemove = {
+                        onPropertiesChange(
+                            properties.filterIndexed { i, _ -> i != index }
+                        )
+                    }
+                )
+            }
+
+            OrgzlyTonalButton(
+                onClick = {
+                    onPropertiesChange(properties + PropertyFilter(name = ""))
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("search_filter_add_property"),
+                enabled = enabled
+            ) {
+                Icon(
+                    painterIcon(Icons.ADD),
+                    contentDescription = null
+                )
+                Spacer(Modifier.width(0.5.rdp))
+                Text(stringResource(R.string.search_filter_add_property))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PropertyFilterRow(
+    property: PropertyFilter,
+    index: Int,
+    onChange: (PropertyFilter) -> Unit,
+    onRemove: () -> Unit,
+    enabled: Boolean = true
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(dropdownVerticalSpacing)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(0.5.rdp)
+        ) {
+            OutlinedTextField(
+                value = property.name,
+                onValueChange = { onChange(property.copy(name = it)) },
+                label = { Text(stringResource(R.string.property_name)) },
+                singleLine = true,
+                enabled = enabled,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("search_filter_property_name_$index")
+            )
+
+            IconButton(
+                onClick = onRemove,
+                enabled = enabled,
+                modifier = Modifier.testTag("search_filter_remove_property_$index")
+            ) {
+                Icon(
+                    painterIcon(Icons.CLEAR_SEARCH),
+                    contentDescription = stringResource(R.string.delete)
+                )
+            }
+        }
+
+        OutlinedTextField(
+            value = property.value,
+            onValueChange = { onChange(property.copy(value = it)) },
+            label = { Text(stringResource(R.string.property_value)) },
+            placeholder = { Text(stringResource(R.string.search_filter_property_any_value)) },
+            singleLine = true,
+            enabled = enabled,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("search_filter_property_value_$index")
+        )
+
+        CheckboxFormLockup(
+            checked = property.not,
+            onCheckedChange = { onChange(property.copy(not = it)) },
+            title = stringResource(R.string.search_filter_property_not),
+            modifier = Modifier.fillMaxWidth(),
+            enabled = enabled
+        )
     }
 }
 

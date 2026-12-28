@@ -31,6 +31,10 @@ open class BasicQueryParser : QueryParser() {
                 Condition.HasSetPriority(match.groupValues[2], match.groupValues[1].isNotEmpty())
             },
 
+            ConditionMatch("""^(-)?property:(.+)""") { match ->
+                parseProperty(match.groupValues[2], match.groupValues[1].isNotEmpty())
+            },
+
             ConditionMatch("""^(-)?tag:(.+)""") { match ->
                 Condition.HasTag(unQuote(match.groupValues[2]), match.groupValues[1].isNotEmpty())
             },

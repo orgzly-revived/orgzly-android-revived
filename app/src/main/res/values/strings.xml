@@ -817,6 +817,9 @@
     <string name="search_filter_priority_sort_order">Priority</string>
     <string name="search_filter_state_sort_order">State</string>
     <string name="search_filter_state_none">None</string>
+    <string name="search_filter_property_any_value">Any value</string>
+    <string name="search_filter_property_not">Exclude match</string>
+    <string name="search_filter_add_property">Add property</string>
     <string name="search_filter_date_today">Today</string>
     <string name="search_filter_date_tomorrow">Tomorrow</string>
     <string name="search_filter_date_future">Future</string>

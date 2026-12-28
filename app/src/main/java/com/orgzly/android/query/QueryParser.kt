@@ -189,4 +189,16 @@ abstract class QueryParser {
      * AND has precedence over OR
      */
     enum class Operator { AND, OR }
+
+    protected fun parseProperty(raw: String, not: Boolean): Condition? {
+        val payload = unQuote(raw)
+        val sep = payload.indexOf('=')
+
+        val name = unQuote(if (sep >= 0) payload.substring(0, sep) else payload)
+        if (name.isBlank()) return null
+
+        val value = if (sep > 0) unQuote(payload.substring(sep + 1)) else null
+
+        return Condition.HasProperty(name, value, not)
+    }
 }

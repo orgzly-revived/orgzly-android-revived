@@ -38,6 +38,21 @@ object RemindersNotifications {
 
             val content = getContent(context, noteReminder)
 
+            val tags = noteReminder.payload.tags
+
+            val title = OrgFormatter.parse(
+                noteReminder.payload.title,
+                context,
+                linkify = false,
+                parseCheckboxes = false
+            )
+
+            val titleWithTags = if (!tags.isNullOrBlank()) {
+                "$title :${tags.replace(" ", ":")}:" // Formats "tag1 tag2" as ":tag1:tag2:"
+            } else {
+                title
+            }
+
             val builder = NotificationCompat.Builder(context, NotificationChannels.REMINDERS)
                     .setAutoCancel(true)
                     .setCategory(NotificationCompat.CATEGORY_REMINDER)
@@ -163,21 +178,39 @@ object RemindersNotifications {
 
     private fun getContent(context: Context, noteReminder: NoteReminder): String {
         val resId = when (noteReminder.payload.timeType) {
-            ReminderTimeDao.SCHEDULED_TIME ->
-                R.string.reminder_for_scheduled
-
-            ReminderTimeDao.DEADLINE_TIME ->
-                R.string.reminder_for_deadline
-
-            else ->
-                R.string.reminder_for_event
+            ReminderTimeDao.SCHEDULED_TIME -> R.string.reminder_for_scheduled
+            ReminderTimeDao.DEADLINE_TIME -> R.string.reminder_for_deadline
+            else -> R.string.reminder_for_event
         }
 
-
         val timeStr = UserTimeFormatter(context).formatAll(noteReminder.payload.orgDateTime)
+        val baseContent = context.getString(resId, timeStr)
 
-        return context.getString(resId, timeStr)
+        // Extract tags from payload
+        val tags = noteReminder.payload.tags
+        return if (!tags.isNullOrBlank()) {
+            // Format tags, e.g., "Reminder for... [work errant]"
+            "$baseContent [$tags]"
+        } else {
+            baseContent
+        }
     }
+//    private fun getContent(context: Context, noteReminder: NoteReminder): String {
+//        val resId = when (noteReminder.payload.timeType) {
+//            ReminderTimeDao.SCHEDULED_TIME ->
+//                R.string.reminder_for_scheduled
+//
+//            ReminderTimeDao.DEADLINE_TIME ->
+//                R.string.reminder_for_deadline
+//
+//            else ->
+//                R.string.reminder_for_event
+//        }
+//
+//        val timeStr = UserTimeFormatter(context).formatAll(noteReminder.payload.orgDateTime)
+//
+//        return context.getString(resId, timeStr)
+//    }
 
     // Create a group summary notification, but only if notifications be grouped and expanded
     private fun canGroupReminders(): Boolean {
