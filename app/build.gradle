@@ -175,6 +175,7 @@ dependencies {
 
     // Local JVM tests ("unit tests")
     testImplementation(project(":shared-test"))
+    testImplementation "androidx.test:core:$versions.android_test"
     testImplementation "androidx.test.ext:junit:$versions.android_test_ext_junit"
     testImplementation "org.jetbrains.kotlinx:kotlinx-coroutines-test:$versions.kotlin_coroutines"
     testImplementation "org.robolectric:robolectric:$versions.robolectric"
@@ -192,10 +193,11 @@ dependencies {
     androidTestImplementation "de.sven-jacobs:loremipsum:$versions.loremipsum"
     androidTestImplementation 'org.hamcrest:hamcrest:2.2'
 
-    /* For running tests on lower API versions (e.g. 18) to avoid:
+    /* Needed in the tested app itself to avoid:
      * Didn't find class "androidx.test.core.app.InstrumentationActivityInvoker$BootstrapActivity"
+     * Debug only, because its manifest adds exported activities and a permission.
      */
-    implementation "androidx.test:core:$versions.android_test"
+    debugImplementation "androidx.test:core:$versions.android_test"
 
     // Dagger
     implementation "com.google.dagger:dagger:$versions.dagger"

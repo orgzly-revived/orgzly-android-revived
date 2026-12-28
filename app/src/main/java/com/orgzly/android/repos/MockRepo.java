@@ -1,10 +1,8 @@
 package com.orgzly.android.repos;
 
+import android.content.Context;
 import android.net.Uri;
 import android.os.SystemClock;
-
-
-import androidx.test.core.app.ApplicationProvider;
 
 import com.orgzly.android.data.DbRepoBookRepository;
 import com.orgzly.android.prefs.AppPreferences;
@@ -35,9 +33,9 @@ public class MockRepo implements SyncRepo {
 
     private DatabaseRepo databaseRepo;
 
-    public MockRepo(RepoWithProps repoWithProps, DbRepoBookRepository dbRepo) {
+    public MockRepo(RepoWithProps repoWithProps, DbRepoBookRepository dbRepo, Context context) {
         databaseRepo = new DatabaseRepo(repoWithProps, dbRepo);
-        ignoreRules = AppPreferences.repoPropsMap(ApplicationProvider.getApplicationContext(),
+        ignoreRules = AppPreferences.repoPropsMap(context,
                 repoWithProps.getRepo().getId()).get(IGNORE_RULES_PREF_KEY);
     }
 
