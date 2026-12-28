@@ -110,6 +110,53 @@ class QueryFragmentTest : OrgzlyTest() {
         scenario = ActivityScenario.launch<MainActivity?>(MainActivity::class.java)
     }
 
+    private fun selectSearchResultInSecondBook() {
+        testUtils.setupBook("book-one", "* Match one\n")
+        testUtils.setupBook("book-two", "* Parent\n** Match two\n*** Child\n** Next\n")
+        scenario = ActivityScenario.launch<MainActivity?>(MainActivity::class.java)
+
+        EspressoUtils.searchForTextCloseKeyboard("Match")
+        EspressoUtils.onNotesInSearch().check(ViewAssertions.matches(EspressoUtils.recyclerViewItemCount(2)))
+        onView(ViewMatchers.withText("Match two")).perform(ViewActions.longClick())
+    }
+
+    private fun createRelativeNote(actionTitle: Int, expectedBook: String) {
+        selectSearchResultInSecondBook()
+        onView(withId(R.id.new_note)).perform(click())
+        onView(ViewMatchers.withText(actionTitle)).perform(click())
+        onView(withId(R.id.title_edit)).perform(*EspressoUtils.replaceTextCloseKeyboard("Inserted"))
+        onView(withId(R.id.done)).perform(click())
+
+        EspressoUtils.onNotesInSearch().check(ViewAssertions.matches(EspressoUtils.recyclerViewItemCount(2)))
+        testUtils.assertBook("book-two", expectedBook)
+        testUtils.assertBook("book-one", "* Match one\n")
+    }
+
+    @Test
+    fun testNewNoteAboveSearchResult() {
+        createRelativeNote(R.string.new_above, "* Parent\n** Inserted\n** Match two\n*** Child\n** Next\n")
+    }
+
+    @Test
+    fun testNewNoteBelowSearchResultSubtree() {
+        createRelativeNote(R.string.new_below, "* Parent\n** Match two\n*** Child\n** Inserted\n** Next\n")
+    }
+
+    @Test
+    fun testNewNoteUnderSearchResult() {
+        createRelativeNote(R.string.new_under, "* Parent\n** Match two\n*** Child\n*** Inserted\n** Next\n")
+    }
+
+    @Test
+    fun testNewNoteRequiresSingleSearchResultSelection() {
+        selectSearchResultInSecondBook()
+        onView(withId(R.id.new_note)).check(ViewAssertions.matches(ViewMatchers.isDisplayed()))
+        onView(ViewMatchers.withText("Match one")).perform(click())
+        onView(withId(R.id.new_note)).check(ViewAssertions.doesNotExist())
+        onView(ViewMatchers.withText("Match one")).perform(click())
+        onView(withId(R.id.new_note)).check(ViewAssertions.matches(ViewMatchers.isDisplayed()))
+    }
+
     @Test
     fun testSearchFromBookOneResult() {
         defaultSetUp()
