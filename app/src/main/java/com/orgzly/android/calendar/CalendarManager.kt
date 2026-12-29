@@ -261,7 +261,7 @@ class CalendarManager(
                 if (existingEvents.containsKey(note.note.id)) {
                     val events = existingEvents[note.note.id]!!
                     if (events.isNotEmpty()) {
-                        updateEvent(calendarId, events.removeLast(), note, eventTime)
+                        updateEvent(calendarId, events.removeAt(events.lastIndex), note, eventTime)
                     }
 
                     if (events.isEmpty()) {
