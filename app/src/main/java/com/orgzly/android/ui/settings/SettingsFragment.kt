@@ -17,7 +17,7 @@ import com.orgzly.android.App
 import com.orgzly.android.AppIntent
 import com.orgzly.android.calendar.CalendarWorker
 import com.orgzly.android.SharingShortcutsManager
-import com.orgzly.android.data.DataRepository
+import com.orgzly.android.data.SavedSearchRepository
 import com.orgzly.android.git.SshKey
 import com.orgzly.android.prefs.*
 import com.orgzly.android.reminders.RemindersScheduler
@@ -46,7 +46,7 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
     private var listener: Listener? = null
 
     @Inject
-    lateinit var dataRepository: DataRepository
+    lateinit var savedSearches: SavedSearchRepository
 
     override fun onAttach(context: Context) {
         super.onAttach(context)
@@ -186,7 +186,7 @@ class SettingsFragment : PreferenceFragmentCompat(), SharedPreferences.OnSharedP
 
         // Add saved searches
         try {
-            val searches = dataRepository.getSavedSearches()
+            val searches = savedSearches.getAll()
             for (search in searches) {
                 entries.add(search.name)
                 entryValues.add(search.id.toString())

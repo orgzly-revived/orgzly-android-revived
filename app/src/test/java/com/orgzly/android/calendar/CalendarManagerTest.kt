@@ -1,296 +1,208 @@
 package com.orgzly.android.calendar
 
+import android.Manifest
+import android.app.Application
+import android.content.ContentProvider
+import android.content.ContentUris
 import android.content.ContentValues
+import android.database.MatrixCursor
+import android.net.Uri
 import android.provider.CalendarContract
-import com.orgzly.android.calendar.CalendarManager.Companion.DEFAULT_CALENDAR_COLOR
-import com.orgzly.android.db.entity.Note
-import com.orgzly.android.db.entity.NotePosition
-import com.orgzly.android.db.entity.NoteView
-import com.orgzly.org.datetime.OrgRange
-import com.orgzly.org.datetime.OrgRepeater
-import com.orgzly.org.datetime.OrgInterval
+import android.provider.CalendarContract.Calendars
+import android.provider.CalendarContract.Events
+import androidx.preference.PreferenceManager
+import androidx.test.core.app.ApplicationProvider
+import com.orgzly.R
+import com.orgzly.android.LocalStorage
+import com.orgzly.android.TestUtils
+import com.orgzly.android.data.DataRepository
+import com.orgzly.android.data.DataRepositoryShims
+import com.orgzly.android.data.DbRepoBookRepository
+import com.orgzly.android.data.SavedSearchRepository
+import com.orgzly.android.db.OrgzlyDatabase
+import com.orgzly.android.db.entity.SavedSearch
+import com.orgzly.android.prefs.AppPreferences
+import com.orgzly.android.repos.RepoFactory
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Instant
 import java.util.TimeZone
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class CalendarManagerTest {
-
-    private lateinit var mockNoteViewDao: MockNoteViewDao
+    private lateinit var app: Application
+    private lateinit var db: OrgzlyDatabase
+    private lateinit var books: TestUtils
+    private lateinit var savedSearches: SavedSearchRepository
+    private lateinit var manager: CalendarManager
+    private lateinit var provider: TestCalendarProvider
+    private val originalTimeZone = TimeZone.getDefault()
 
     @Before
-    fun setup() {
-        // We'll test the static method directly since we can't easily mock Context
-        mockNoteViewDao = MockNoteViewDao()
-        // Note: calendarManager is not initialized here because we're testing
-        // the helper methods directly without needing a full CalendarManager instance
+    fun setUp() {
+        app = ApplicationProvider.getApplicationContext()
+        db = OrgzlyDatabase.forMemory(app)
+        val shims = DataRepositoryShims.forTest(app, db)
+        val repoBooks = DbRepoBookRepository(db)
+        val data = DataRepository(
+            app, db, RepoFactory(app, repoBooks), app.resources, LocalStorage(app), shims)
+        books = TestUtils(data, repoBooks)
+        savedSearches = shims.savedSearches
+        manager = CalendarManager(app, savedSearches, shims.noteQueries, shims.notebookWorkflows)
+
+        AppPreferences.states(app, "TODO | DONE")
+        PreferenceManager.getDefaultSharedPreferences(app).edit()
+            .putBoolean(app.getString(R.string.pref_key_calendar_sync_enable), true)
+            .apply()
+        shadowOf(app).grantPermissions(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+        provider = Robolectric.setupContentProvider(TestCalendarProvider::class.java, CalendarContract.AUTHORITY)
+    }
+
+    @After
+    fun tearDown() {
+        TimeZone.setDefault(originalTimeZone)
+        db.close()
+    }
+
+    private fun sync(): List<ContentValues> {
+        manager.updateCalendar()
+        return provider.events
+    }
+
+    private fun selectSearch(query: String): Long {
+        val id = savedSearches.create(SavedSearch(0, "Calendar", query, 0))
+        PreferenceManager.getDefaultSharedPreferences(app).edit()
+            .putString(app.getString(R.string.pref_key_calendar_sync_search), id.toString())
+            .apply()
+        return id
     }
 
     @Test
-    fun testBuildEventContentValues_AllDayEvent_ConvertsLocalTimeToUTC() {
-        // Create a test note with a scheduled time (date-only, no time component)
-        val note = createTestNoteView(
-            scheduledTimeTimestamp = 1672531200000, // 2023-01-01 00:00:00 in local time
-            scheduledTimeHour = null // This makes it an all-day event
-        )
+    fun `default sync includes scheduled notes and deadlines unless done in their own notebook`() {
+        books.setupBook("default", """
+            * TODO Scheduled
+            SCHEDULED: <2026-01-05 Mon>
+            * No state
+            DEADLINE: <2026-01-06 Tue>
+            * DONE Finished
+            SCHEDULED: <2026-01-07 Wed>
+            * TODO Undated
+        """.trimIndent())
+        books.setupBook("custom", """
+            #+TODO: DONE | SEEN
 
-        // Call the method we want to test
-        val contentValues = buildEventContentValuesForTest(
-            calendarId = 1,
-            note = note,
-            eventStartTime = 1672531200000, // 2023-01-01 00:00:00 local
-            eventEndTime = null,
-            isAllDay = true
-        )
+            * DONE Still open
+            DEADLINE: <2026-01-08 Thu>
+            * SEEN Read
+            SCHEDULED: <2026-01-09 Fri>
+        """.trimIndent())
 
-        // Verify the results
-        assertEquals("Should be marked as all-day event", 1, contentValues["ALL_DAY"])
-        assertEquals("Should use UTC timezone for all-day events", "UTC", contentValues["EVENT_TIMEZONE"])
-
-        // The start time should be converted from local to UTC
-        val startTime = contentValues["DTSTART"] as Long
-        val endTime = contentValues["DTEND"] as Long
-        
-        // For all-day events, the time should be adjusted by the timezone offset
-        val localTimeZone = TimeZone.getDefault()
-        val expectedOffset = localTimeZone.getOffset(1672531200000)
-        val expectedStartTime = 1672531200000 - expectedOffset
-        
-        assertEquals("Start time should be converted to UTC", expectedStartTime, startTime)
-        assertEquals("End time should also be converted to UTC", expectedStartTime + 24 * 60 * 60 * 1000, endTime)
+        assertEquals(listOf("No state", "Scheduled", "Still open"),
+            sync().map { it.getAsString(Events.TITLE) }.sorted())
     }
 
     @Test
-    fun testBuildEventContentValues_TimedEvent_UsesLocalTimezone() {
-        // Create a test note with a scheduled time that has a specific hour
-        val note = createTestNoteView(
-            scheduledTimeTimestamp = 1672531200000, // 2023-01-01 00:00:00 in local time
-            scheduledTimeHour = 14 // This makes it a timed event
-        )
+    fun `a saved search can explicitly select completed notes`() {
+        books.setupBook("reading", """
+            #+TODO: UNREAD | SEEN
 
-        // Call the method we want to test
-        val contentValues = buildEventContentValuesForTest(
-            calendarId = 1,
-            note = note,
-            eventStartTime = 1672531200000, // 2023-01-01 00:00:00 local
-            eventEndTime = null,
-            isAllDay = false
-        )
+            * UNREAD Next
+            SCHEDULED: <2026-01-05 Mon>
+            * SEEN Finished
+            DEADLINE: <2026-01-06 Tue>
+        """.trimIndent())
+        selectSearch("it.done")
 
-        // Verify the results
-        assertEquals("Should not be marked as all-day event", 0, contentValues["ALL_DAY"])
-        assertEquals("Should use local timezone for timed events", TimeZone.getDefault().id, contentValues["EVENT_TIMEZONE"])
-
-        // For timed events, the time should remain unchanged (in local time)
-        val startTime = contentValues["DTSTART"] as Long
-        assertEquals("Start time should remain in local time for timed events", 1672531200000L, startTime)
+        assertEquals("Finished", sync().single().getAsString(Events.TITLE))
     }
 
     @Test
-    fun testBuildEventContentValues_TimedEvent_UsesRepeats() {
-        // Create a test note with a scheduled time that has a specific hour
-        val note = createTestNoteView(
-            scheduledTimeTimestamp = 1672531200000, // 2023-01-01 00:00:00 in local time
-            scheduledTimeHour = 14, // This makes it a timed event
-            scheduledRangeString = "<2023-01-01 Wed Sun +1w>"// This makes it a repeating event
-        )
+    fun `a deleted saved search falls back to default sync`() {
+        books.setupBook("work", """
+            * TODO Pending
+            SCHEDULED: <2026-01-05 Mon>
+            * DONE Finished
+            DEADLINE: <2026-01-06 Tue>
+        """.trimIndent())
+        val id = selectSearch("it.done")
+        savedSearches.delete(setOf(id))
 
-        // Call the method we want to test
-        val contentValues = buildEventContentValuesForTest(
-            calendarId = 1,
-            note = note,
-            eventStartTime = 1672531200000, // 2023-01-01 00:00:00 local
-            eventEndTime = null,
-            isAllDay = false,
-            repeater = OrgRange.parse(note.scheduledRangeString).getStartTime().getRepeater()
-        )
-
-        // Verify the results
-        assertEquals("Should not be marked as all-day event", 0, contentValues["ALL_DAY"])
-        assertEquals("Should use local timezone for timed events", TimeZone.getDefault().id, contentValues["EVENT_TIMEZONE"])
-
-        // For timed events, the time should remain unchanged (in local time)
-        val startTime = contentValues["DTSTART"] as Long
-        assertEquals("Start time should remain in local time for timed events", 1672531200000L, startTime)
-
-        assertEquals("Should have correct RRULE", contentValues["RRULE"], "FREQ=WEEKLY;INTERVAL=1")
+        assertEquals("Pending", sync().single().getAsString(Events.TITLE))
     }
 
-    private fun createTestNoteView(
-        scheduledTimeTimestamp: Long? = null,
-        scheduledTimeHour: Int? = null,
-        scheduledRangeString: String? = null,
-    ): NoteView {
-        return NoteView(
-            note = Note(
-                id = 1,
-                title = "Test Note",
-                content = "Test content",
-                isCut = 0,
-                createdAt = System.currentTimeMillis(),
-                tags = null,
-                state = null,
-                priority = null,
-                contentLineCount = 0,
-                scheduledRangeId = if (scheduledTimeTimestamp != null) 1 else null,
-                deadlineRangeId = null,
-                closedRangeId = null,
-                clockRangeId = null,
-                position = NotePosition(
-                    bookId = 1,
-                    lft = 1,
-                    rgt = 2,
-                    level = 1,
-                    parentId = 0,
-                    foldedUnderId = 0,
-                    isFolded = false
-                )
-            ),
-            scheduledTimeTimestamp = scheduledTimeTimestamp,
-            scheduledTimeHour = scheduledTimeHour,
-            scheduledRangeString = scheduledRangeString,
-            bookName = "Test Book"
-        )
+    @Test
+    fun `a date without a time spans the same calendar day in UTC`() {
+        TimeZone.setDefault(TimeZone.getTimeZone("Europe/Berlin"))
+        books.setupBook("work", "* Planning\nSCHEDULED: <2026-01-05 Mon>\n")
+
+        val event = sync().single()
+        assertEquals(1, event.getAsInteger(Events.ALL_DAY))
+        assertEquals("UTC", event.getAsString(Events.EVENT_TIMEZONE))
+        assertEquals(Instant.parse("2026-01-05T00:00:00Z").toEpochMilli(), event.getAsLong(Events.DTSTART))
+        assertEquals(Instant.parse("2026-01-06T00:00:00Z").toEpochMilli(), event.getAsLong(Events.DTEND))
     }
 
-    // Helper method to test the buildEventContentValues function without needing a full CalendarManager instance
-    private fun buildEventContentValuesForTest(
-        calendarId: Long,
-        note: NoteView,
-        eventStartTime: Long,
-        eventEndTime: Long?,
-        isAllDay: Boolean,
-        repeater: OrgRepeater? = null
-    ): Map<String, Any> {
-        val calendarManager = CalendarManagerForTesting()
-        return calendarManager.buildEventContentValues(calendarId, note, eventStartTime, eventEndTime, isAllDay, repeater)
+    @Test
+    fun `a timed deadline keeps local time and the default one hour duration`() {
+        TimeZone.setDefault(TimeZone.getTimeZone("Europe/Berlin"))
+        books.setupBook("work", "* Meeting\nDEADLINE: <2026-01-05 Mon 14:00>\n")
+
+        val event = sync().single()
+        assertEquals(0, event.getAsInteger(Events.ALL_DAY))
+        assertEquals("Europe/Berlin", event.getAsString(Events.EVENT_TIMEZONE))
+        assertEquals(Instant.parse("2026-01-05T13:00:00Z").toEpochMilli(), event.getAsLong(Events.DTSTART))
+        assertEquals(Instant.parse("2026-01-05T14:00:00Z").toEpochMilli(), event.getAsLong(Events.DTEND))
     }
 
-    // Mock implementation for testing
-    private class CalendarManagerForTesting : CalendarManagerForTestingBase() {
-        override fun buildEventContentValues(
-            calendarId: Long,
-            note: NoteView,
-            eventStartTime: Long,
-            eventEndTime: Long?,
-            isAllDay: Boolean,
-            repeater: OrgRepeater?
-        ): Map<String, Any> {
-            return super.buildEventContentValues(calendarId, note, eventStartTime, eventEndTime, isAllDay, repeater)
-        }
+    @Test
+    fun `a repeating event uses a recurrence rule and duration instead of an end time`() {
+        books.setupBook("work", "* Weekly\nSCHEDULED: <2026-01-05 Mon 14:00 +1w>\n")
+
+        val event = sync().single()
+        assertEquals("FREQ=WEEKLY;INTERVAL=1", event.getAsString(Events.RRULE))
+        assertEquals("P1H0M0S", event.getAsString(Events.DURATION))
+        assertNull(event.get(Events.DTEND))
     }
 
-    private open class CalendarManagerForTestingBase {
-        open fun buildEventContentValues(
-            calendarId: Long,
-            note: NoteView,
-            eventStartTime: Long,
-            eventEndTime: Long?,
-            isAllDay: Boolean,
-            repeater: OrgRepeater?
-        ): Map<String, Any> {
-            val dtEnd = eventEndTime ?: (eventStartTime + if (isAllDay) 24 * 60 * 60 * 1000 else 60 * 60 * 1000)
-            
-            // For all-day events, convert local time to UTC since Android Calendar expects all-day events in UTC
-            val (adjustedStartTime, adjustedEndTime, eventTimeZone) = adjustEventTimesForTimezone(eventStartTime, dtEnd, isAllDay)
-            
-            val description = (note.note.content ?: "") + "\n\nOpen in Orgzly: https://orgzlyrevived.com/note/${note.note.id}"
- 
-            return listOfNotNull(
-                "DTSTART" to adjustedStartTime,
-                "DTEND" to adjustedEndTime,
-                "TITLE" to note.note.title,
-                "DESCRIPTION" to description,
-                "CALENDAR_ID" to calendarId,
-                "EVENT_TIMEZONE" to eventTimeZone,
-                "ALL_DAY" to (if (isAllDay) 1 else 0),
-                if (repeater != null) "RRULE" to makeRepeaterString(repeater) else null,
-                "SYNC_DATA1" to note.note.id.toString()
-            ).toMap()
-        }
-        
-        protected fun adjustEventTimesForTimezone(eventStartTime: Long, eventEndTime: Long, isAllDay: Boolean): Triple<Long, Long, String> {
-            return if (isAllDay) {
-                val localTimeZone = TimeZone.getDefault()
-                
-                // Convert local timestamp to UTC for all-day events
-                val startTimeInUtc = eventStartTime - localTimeZone.getOffset(eventStartTime)
-                val endTimeInUtc = eventEndTime - localTimeZone.getOffset(eventEndTime)
-                
-                Triple(startTimeInUtc, endTimeInUtc, "UTC")
-            } else {
-                Triple(eventStartTime, eventEndTime, TimeZone.getDefault().id)
+    @Test
+    fun `a newly created calendar uses the default color`() {
+        sync()
+        assertEquals(0xFFFF6B68.toInt(), provider.calendars.single().getAsInteger(Calendars.CALENDAR_COLOR))
+    }
+
+    /** Records the writes from a first sync with no existing calendars or events. */
+    class TestCalendarProvider : ContentProvider() {
+        val calendars = mutableListOf<ContentValues>()
+        val events = mutableListOf<ContentValues>()
+
+        override fun onCreate() = true
+
+        override fun query(
+            uri: Uri, projection: Array<out String>?, selection: String?,
+            selectionArgs: Array<out String>?, sortOrder: String?
+        ) = MatrixCursor(projection ?: emptyArray())
+
+        override fun insert(uri: Uri, values: ContentValues?): Uri {
+            val rows = when (uri.path) {
+                Calendars.CONTENT_URI.path -> calendars
+                Events.CONTENT_URI.path -> events
+                else -> error("Unexpected calendar URI $uri")
             }
+            rows.add(requireNotNull(values))
+            return ContentUris.withAppendedId(uri, rows.size.toLong())
         }
 
-        protected fun makeRepeaterString(repeater: OrgRepeater): String {
-            val freq = when (repeater.getUnit()) {
-                OrgInterval.Unit.HOUR -> "HOURLY"
-                OrgInterval.Unit.DAY -> "DAILY"
-                OrgInterval.Unit.WEEK -> "WEEKLY"
-                OrgInterval.Unit.MONTH -> "MONTHLY"
-                OrgInterval.Unit.YEAR -> "YEARLY"
-            }
-            return "FREQ=$freq;INTERVAL=${repeater.getValue()}"
-        }
-    }
-
-    private class MockNoteViewDao {
-        // Mock implementation for testing
-    }
-
-    @Test
-    fun testFilteringDoneItems() {
-        // Create test notes - one with DONE state, one with TODO state, one with null state
-        val doneNote = createTestNoteView(scheduledTimeTimestamp = 1672531200000, scheduledTimeHour = null).copy(
-            note = createTestNoteView(scheduledTimeTimestamp = 1672531200000, scheduledTimeHour = null).note.copy(
-                id = 1,
-                title = "DONE Note",
-                state = "DONE"
-            )
-        )
-
-        val todoNote = createTestNoteView(scheduledTimeTimestamp = 1672531200000, scheduledTimeHour = null).copy(
-            note = createTestNoteView(scheduledTimeTimestamp = 1672531200000, scheduledTimeHour = null).note.copy(
-                id = 2,
-                title = "TODO Note",
-                state = "TODO"
-            )
-        )
-
-        val noStateNote = createTestNoteView(scheduledTimeTimestamp = 1672531200000, scheduledTimeHour = null).copy(
-            note = createTestNoteView(scheduledTimeTimestamp = 1672531200000, scheduledTimeHour = null).note.copy(
-                id = 3,
-                title = "No State Note",
-                state = null
-            )
-        )
-
-        val allNotes = listOf(doneNote, todoNote, noStateNote)
-        
-        // Filter out DONE items (simulating what the CalendarManager does)
-        val filteredNotes = allNotes.filter { noteView ->
-            !isDoneKeyword(noteView.note.state)
-        }
-
-        // Verify that DONE note is filtered out, but TODO and no-state notes remain
-        assertEquals("Should have 2 notes after filtering DONE items", 2, filteredNotes.size)
-        assertEquals("First note should be TODO note", "TODO Note", filteredNotes[0].note.title)
-        assertEquals("Second note should be no-state note", "No State Note", filteredNotes[1].note.title)
-    }
-
-    private fun isDoneKeyword(state: String?): Boolean {
-        // Simplified version of AppPreferences.isDoneKeyword for testing
-        // In real code, this would use AppPreferences.doneKeywordsSet(context)
-        return state == "DONE"
-    }
-
-    @Test
-    fun testCalendarColorConstant() {
-        // Test that the calendar color constant is set to the expected value
-        // This uses the Orgzly pink/red color: #FF6B68
-        // Color value for #FF6B68: 0xFFFF6B68 (ARGB format)
-        val expectedColor = 0xFFFF6B68.toInt()
-        assertEquals("Calendar color should be Orgzly pink/red", expectedColor, DEFAULT_CALENDAR_COLOR)
+        override fun getType(uri: Uri): String? = null
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?) = 0
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?) = 0
     }
 }

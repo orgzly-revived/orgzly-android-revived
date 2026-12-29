@@ -1291,9 +1291,9 @@ class DataRepository @Inject constructor(
         return db.noteView().getBookNotes(bookName)
     }
 
-    fun getNotesWithScheduledOrDeadline(): List<NoteView> {
-        return db.noteView().getAllWithScheduledOrDeadline()
-    }
+    @Deprecated("Use NoteQueryRepository.getWithScheduledOrDeadline instead")
+    fun getNotesWithScheduledOrDeadline(): List<NoteView> =
+        shims.noteQueries.getWithScheduledOrDeadline()
 
     fun getVisibleNotesLiveData(bookId: Long, noteId: Long? = null): LiveData<List<NoteView>> {
         if (BuildConfig.LOG_DEBUG) LogUtils.d(TAG, "bookId=$bookId, noteId=$noteId")

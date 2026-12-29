@@ -41,6 +41,9 @@ class NoteQueryRepository @Inject constructor(
         return db.noteView().runQuery(sqlQuery)
     }
 
+    fun getWithScheduledOrDeadline(): List<NoteView> =
+        db.noteView().getAllWithScheduledOrDeadline()
+
     private fun buildSqlQuery(
         query: Query,
         workflows: Map<Long, StateWorkflows>
