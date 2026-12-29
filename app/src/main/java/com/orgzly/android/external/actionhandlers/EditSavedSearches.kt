@@ -14,14 +14,14 @@ class EditSavedSearches : ExternalAccessActionHandler() {
 
     private fun addSavedSearch(intent: Intent): String {
         val savedSearch = intent.getNewSavedSearch()
-        val id = dataRepository.createSavedSearch(savedSearch)
+        val id = savedSearches.create(savedSearch)
         return "$id"
     }
 
     private fun editSavedSearch(intent: Intent) {
         val savedSearch = intent.getSavedSearch()
         val newSavedSearch = intent.getNewSavedSearch(allowBlank = true)
-        dataRepository.updateSavedSearch(SavedSearch(
+        savedSearches.update(SavedSearch(
                 savedSearch.id,
                 newSavedSearch.name.ifBlank { savedSearch.name },
                 newSavedSearch.query.ifBlank { savedSearch.query },
@@ -32,14 +32,14 @@ class EditSavedSearches : ExternalAccessActionHandler() {
     private fun moveSavedSearch(intent: Intent) {
         val savedSearch = intent.getSavedSearch()
         when (intent.getStringExtra("DIRECTION")) {
-            "UP" -> dataRepository.moveSavedSearchUp(savedSearch.id)
-            "DOWN" -> dataRepository.moveSavedSearchDown(savedSearch.id)
+            "UP" -> savedSearches.moveUp(savedSearch.id)
+            "DOWN" -> savedSearches.moveDown(savedSearch.id)
             else -> throw ExternalHandlerFailure("invalid direction")
         }
     }
 
     private fun deleteSavedSearch(intent: Intent) {
         val savedSearch = intent.getSavedSearch()
-        dataRepository.deleteSavedSearches(setOf(savedSearch.id))
+        savedSearches.delete(setOf(savedSearch.id))
     }
 }
