@@ -62,7 +62,7 @@ class SingleDocumentRepoTest {
         dbRepoBookRepository = DbRepoBookRepository(database)
         dataRepository = DataRepository(
             context, database, RepoFactory(context, dbRepoBookRepository), context.resources,
-            LocalStorage(context), DataRepositoryShims.forTest(database)
+            LocalStorage(context), DataRepositoryShims.forTest(context, database)
         )
         testUtils = TestUtils(dataRepository, dbRepoBookRepository)
 

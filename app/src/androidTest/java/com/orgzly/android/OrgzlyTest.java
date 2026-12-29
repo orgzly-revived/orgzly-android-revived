@@ -87,7 +87,7 @@ public class OrgzlyTest {
         RepoFactory repoFactory = new RepoFactory(context, dbRepoBookRepository);
 
         dataRepository = new DataRepository(
-                context, database, repoFactory, context.getResources(), localStorage, DataRepositoryShims.forTest(database));
+                context, database, repoFactory, context.getResources(), localStorage, DataRepositoryShims.forTest(context, database));
 
         testUtils = new TestUtils(dataRepository, dbRepoBookRepository);
 
