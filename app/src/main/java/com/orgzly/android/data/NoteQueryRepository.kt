@@ -8,6 +8,7 @@ import com.orgzly.BuildConfig
 import com.orgzly.android.db.OrgzlyDatabase
 import com.orgzly.android.db.dao.NoteDao
 import com.orgzly.android.db.dao.NoteViewDao
+import com.orgzly.android.db.dao.ReminderTimeDao
 import com.orgzly.android.db.entity.NoteView
 import com.orgzly.android.prefs.StateWorkflows
 import com.orgzly.android.query.Query
@@ -43,6 +44,9 @@ class NoteQueryRepository @Inject constructor(
 
     fun getWithScheduledOrDeadline(): List<NoteView> =
         db.noteView().getAllWithScheduledOrDeadline()
+
+    fun getReminderTimes(): List<ReminderTimeDao.NoteTime> =
+        db.reminderTime().getAll()
 
     private fun buildSqlQuery(
         query: Query,

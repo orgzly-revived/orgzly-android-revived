@@ -55,6 +55,8 @@ public class OrgzlyTest {
 
     protected DataRepository dataRepository;
 
+    protected DataRepositoryShims repositoryShims;
+
     private OrgzlyDatabase database;
 
     @Rule
@@ -86,8 +88,9 @@ public class OrgzlyTest {
 
         RepoFactory repoFactory = new RepoFactory(context, dbRepoBookRepository);
 
+        repositoryShims = DataRepositoryShims.forTest(context, database);
         dataRepository = new DataRepository(
-                context, database, repoFactory, context.getResources(), localStorage, DataRepositoryShims.forTest(context, database));
+                context, database, repoFactory, context.getResources(), localStorage, repositoryShims);
 
         testUtils = new TestUtils(dataRepository, dbRepoBookRepository);
 

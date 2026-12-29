@@ -2329,9 +2329,9 @@ class DataRepository @Inject constructor(
      * Times
      */
 
-    fun times(): List<ReminderTimeDao.NoteTime> {
-        return db.reminderTime().getAll()
-    }
+    @Deprecated("Use NoteQueryRepository.getReminderTimes instead")
+    fun times(): List<ReminderTimeDao.NoteTime> =
+        shims.noteQueries.getReminderTimes()
 
     /**
      * Return all known tags.

@@ -2,13 +2,22 @@ package com.orgzly.android.reminders
 
 import com.orgzly.android.OrgzlyTest
 import com.orgzly.android.db.dao.ReminderTimeDao
-import com.orgzly.android.reminders.NoteReminders.getNoteReminders
 import org.joda.time.DateTime
 import org.joda.time.Instant
+import org.joda.time.ReadableInstant
 import org.junit.Assert
 import org.junit.Test
 
 class NoteRemindersTest : OrgzlyTest() {
+    private fun getNoteReminders(
+        now: ReadableInstant,
+        lastRun: LastRun = LastRun(),
+        intervalType: Int = NoteReminders.INTERVAL_FROM_NOW
+    ) = NoteReminders.getNoteReminders(
+        context, repositoryShims.notebookWorkflows.getDoneStates(),
+        repositoryShims.noteQueries.getReminderTimes(), now, lastRun, intervalType
+    )
+
     @Test
     fun testNotesWithTimesSkipDoneState() {
         testUtils.setupBook(
@@ -23,8 +32,7 @@ class NoteRemindersTest : OrgzlyTest() {
 
         val now = Instant.parse("2017-03-15")
 
-        val notes = getNoteReminders(
-                context, dataRepository, now, LastRun(), NoteReminders.INTERVAL_FROM_NOW)
+        val notes = getNoteReminders(now)
 
         Assert.assertEquals(1, notes.size.toLong())
     }
@@ -45,8 +53,7 @@ class NoteRemindersTest : OrgzlyTest() {
 
         val now = Instant.parse("2017-03-15")
 
-        val notes = getNoteReminders(
-                context, dataRepository, now, LastRun(), NoteReminders.INTERVAL_FROM_NOW)
+        val notes = getNoteReminders(now)
 
         Assert.assertEquals(listOf("DONE Note 2"), notes.map { it.payload.title })
     }
@@ -67,8 +74,7 @@ class NoteRemindersTest : OrgzlyTest() {
 
         val now = Instant.parse("2017-03-15T13:00:00") // Wed
 
-        val notes = getNoteReminders(
-                context, dataRepository, now, LastRun(), NoteReminders.INTERVAL_FROM_NOW)
+        val notes = getNoteReminders(now)
 
         Assert.assertEquals(2, notes.size.toLong())
 
@@ -94,8 +100,7 @@ class NoteRemindersTest : OrgzlyTest() {
 
         val now = Instant.parse("2017-03-10T16:30:00")
 
-        val notes = getNoteReminders(
-                context, dataRepository, now, LastRun(), NoteReminders.INTERVAL_FROM_NOW)
+        val notes = getNoteReminders(now)
 
         Assert.assertEquals(1, notes.size.toLong())
 
@@ -119,12 +124,7 @@ class NoteRemindersTest : OrgzlyTest() {
         val lastRun = LastRun(
                 event = DateTime.parse("2017-03-10T16:59:00"))
 
-        val notes = getNoteReminders(
-                context,
-                dataRepository,
-                now,
-                lastRun,
-                NoteReminders.INTERVAL_FROM_LAST_TO_NOW)
+        val notes = getNoteReminders(now, lastRun, NoteReminders.INTERVAL_FROM_LAST_TO_NOW)
 
         Assert.assertEquals(1, notes.size.toLong())
 
@@ -147,7 +147,7 @@ class NoteRemindersTest : OrgzlyTest() {
             """.trimIndent()
         )
         val now = Instant.parse("2024-08-28T23:00")
-        val reminders = getNoteReminders(context, dataRepository, now, LastRun(), NoteReminders.INTERVAL_FROM_NOW)
+        val reminders = getNoteReminders(now)
         Assert.assertEquals(1, reminders.size.toLong())
         reminders[0].apply {
             Assert.assertEquals("Note 1", payload.title)
@@ -168,8 +168,7 @@ class NoteRemindersTest : OrgzlyTest() {
 
         val now = Instant.parse("2017-03-15T13:00:00") // Wed
 
-        val notes = getNoteReminders(
-                context, dataRepository, now, LastRun(), NoteReminders.INTERVAL_FROM_NOW)
+        val notes = getNoteReminders(now)
 
         Assert.assertEquals(2, notes.size.toLong())
 
@@ -197,8 +196,7 @@ class NoteRemindersTest : OrgzlyTest() {
 
         val now = Instant.parse("2017-03-16T07:00:00")
 
-        val notes = getNoteReminders(
-                context, dataRepository, now, LastRun(), NoteReminders.INTERVAL_FROM_NOW)
+        val notes = getNoteReminders(now)
 
         Assert.assertEquals(1, notes.size.toLong())
 
