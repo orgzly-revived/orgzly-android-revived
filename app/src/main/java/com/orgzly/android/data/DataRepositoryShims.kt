@@ -8,13 +8,20 @@ import javax.inject.Inject
 /** Repositories used by the legacy [DataRepository] facade during incremental extraction. */
 class DataRepositoryShims @Inject constructor(
     val savedSearches: SavedSearchRepository,
-    val noteQueries: NoteQueryRepository
+    val noteQueries: NoteQueryRepository,
+    val notebookWorkflows: NotebookWorkflowRepository
 ) {
     companion object {
         /** Creates the facade's delegates using the test database. */
         @JvmStatic
         @VisibleForTesting
-        fun forTest(context: Context, db: OrgzlyDatabase): DataRepositoryShims =
-            DataRepositoryShims(SavedSearchRepository(db), NoteQueryRepository(context, db))
+        fun forTest(context: Context, db: OrgzlyDatabase): DataRepositoryShims {
+            val workflows = NotebookWorkflowRepository(db)
+            return DataRepositoryShims(
+                SavedSearchRepository(db),
+                NoteQueryRepository(context, db, workflows),
+                workflows
+            )
+        }
     }
 }

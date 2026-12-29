@@ -56,11 +56,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.orgzly.android.calendar.CalendarWorker
 import androidx.lifecycle.asLiveData
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import java.io.*
 import java.util.*
 import java.util.concurrent.Callable
@@ -272,15 +268,13 @@ class DataRepository @Inject constructor(
         return db.book().getLiveData(id)
     }
 
+    @Deprecated("Use NotebookWorkflowRepository.getDoneStates instead")
     fun getNotebookDoneStates(): NotebookDoneStates =
-        NotebookDoneStates.declaredBy(db.book().getPrefaces())
+        shims.notebookWorkflows.getDoneStates()
 
+    @Deprecated("Use NotebookWorkflowRepository.observeDoneStates instead")
     fun getNotebookDoneStatesLiveData(): LiveData<NotebookDoneStates> =
-        db.book().getPrefacesFlow()
-            .map { NotebookDoneStates.declaredBy(it) }
-            .distinctUntilChanged()
-            .flowOn(Dispatchers.Default)
-            .asLiveData()
+        shims.notebookWorkflows.observeDoneStates().asLiveData()
 
     /**
      * Returns full string content of the book in format specified. Used by tests.
@@ -2371,7 +2365,7 @@ class DataRepository @Inject constructor(
     private fun reParseNotes(noteViews: List<NoteView>): Int {
         // Each note is re-read with its own notebook's workflow: the parser gets a bare heading
         // here, never the preface, so it cannot find the file's keywords by itself.
-        val workflows = BookWorkflow.declaredBy(db.book().getPrefaces())
+        val workflows = shims.notebookWorkflows.getWorkflows()
 
         val builders = HashMap<Long, OrgParser.Builder>()
 

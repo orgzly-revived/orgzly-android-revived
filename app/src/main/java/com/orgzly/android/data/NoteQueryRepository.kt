@@ -14,18 +14,15 @@ import com.orgzly.android.query.Query
 import com.orgzly.android.query.sql.SqliteQueryBuilder
 import com.orgzly.android.query.user.InternalQueryParser
 import com.orgzly.android.util.LogUtils
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 
 class NoteQueryRepository @Inject constructor(
     private val context: Context,
-    private val db: OrgzlyDatabase
+    private val db: OrgzlyDatabase,
+    private val notebookWorkflows: NotebookWorkflowRepository
 ) {
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observe(queryString: String): Flow<List<NoteView>> {
@@ -34,22 +31,19 @@ class NoteQueryRepository @Inject constructor(
         val query = parser.parse(queryString)
 
         // The SQL holds each notebook's workflow, so it is rebuilt whenever one changes.
-        return db.book().getPrefacesFlow()
-            .map { BookWorkflow.declaredBy(it) }
-            .distinctUntilChangedBy { workflows -> workflows.mapValues { it.value.toString() } }
-            .flowOn(Dispatchers.Default)
+        return notebookWorkflows.observeWorkflows()
             .flatMapLatest { workflows -> db.noteView().runQueryFlow(buildSqlQuery(query, workflows)) }
     }
 
     fun search(query: Query): List<NoteView> {
-        val sqlQuery = buildSqlQuery(query)
+        val sqlQuery = buildSqlQuery(query, notebookWorkflows.getWorkflows())
 
         return db.noteView().runQuery(sqlQuery)
     }
 
     private fun buildSqlQuery(
         query: Query,
-        workflows: Map<Long, StateWorkflows> = BookWorkflow.declaredBy(db.book().getPrefaces())
+        workflows: Map<Long, StateWorkflows>
     ): SupportSQLiteQuery {
         val queryBuilder = SqliteQueryBuilder(context, workflows)
 
