@@ -1,6 +1,5 @@
 package com.orgzly.android
 
-import android.util.Log
 import com.orgzly.R
 import com.orgzly.android.data.DataRepository
 import com.orgzly.android.data.mappers.OrgMapper
@@ -12,7 +11,8 @@ import com.orgzly.org.parser.OrgParserSettings
 import com.orgzly.org.parser.OrgParserWriter
 import java.io.File
 import java.io.IOException
-import java.io.PrintWriter
+import java.io.OutputStream
+import java.io.UnsupportedEncodingException
 import java.io.Writer
 import java.nio.charset.Charset
 
@@ -22,11 +22,19 @@ class NotesOrgExporter(val dataRepository: DataRepository) {
      * Writes content of the book from database to a specified file.
      */
     @Throws(IOException::class)
-    fun exportBook(book: Book, file: File) {
-        val encoding = book.usedEncoding ?: Charset.defaultCharset().name()
+    fun exportBook(book: Book, file: File) = exportBook(book, file::outputStream)
 
-        PrintWriter(file, encoding).use {
+    internal fun exportBook(book: Book, openOutput: () -> OutputStream) {
+        val encoding = try {
+            book.usedEncoding?.let(Charset::forName) ?: Charset.defaultCharset()
+        } catch (e: IllegalArgumentException) {
+            throw UnsupportedEncodingException(book.usedEncoding).apply { initCause(e) }
+        }
+
+        // PrintWriter hides I/O failures and can let sync upload a truncated file.
+        openOutput().bufferedWriter(encoding).use {
             exportBook(book, it)
+            it.flush()
         }
     }
 
