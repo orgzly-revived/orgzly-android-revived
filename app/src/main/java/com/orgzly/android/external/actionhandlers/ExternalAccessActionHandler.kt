@@ -4,12 +4,16 @@ import android.content.Context
 import android.content.Intent
 import com.orgzly.android.App
 import com.orgzly.android.data.DataRepository
+import com.orgzly.android.data.SavedSearchRepository
 import com.orgzly.android.external.types.Response
 import javax.inject.Inject
 
 abstract class ExternalAccessActionHandler : ExternalIntentParser {
     @Inject
     override lateinit var dataRepository: DataRepository
+
+    @Inject
+    override lateinit var savedSearches: SavedSearchRepository
 
     init {
         @Suppress("LeakingThis")

@@ -5,6 +5,7 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.orgzly.android.data.DataRepository
+import com.orgzly.android.data.SavedSearchRepository
 import com.orgzly.android.db.entity.NoteView
 import com.orgzly.android.db.entity.SavedSearch
 import com.orgzly.android.external.types.ExternalHandlerFailure
@@ -16,6 +17,7 @@ import com.orgzly.org.OrgProperties
 
 interface ExternalIntentParser {
     val dataRepository: DataRepository
+    val savedSearches: SavedSearchRepository
 
     fun Intent.getNotePayload(title: String? = null): NotePayload {
         val rawJson = getStringExtra("NOTE_PAYLOAD")
@@ -102,8 +104,8 @@ interface ExternalIntentParser {
     }
 
     fun Intent.getSavedSearch() =
-        dataRepository.getSavedSearch(getLongExtra("SAVED_SEARCH_ID", -1))
-            ?: dataRepository.getSavedSearches()
+        savedSearches.get(getLongExtra("SAVED_SEARCH_ID", -1))
+            ?: savedSearches.getAll()
                 .find { it.name == getStringExtra("SAVED_SEARCH_NAME") }
             ?: throw ExternalHandlerFailure("couldn't find saved search")
 
