@@ -6,7 +6,9 @@ import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.widget.Toast
+import androidx.core.view.doOnPreDraw
 import androidx.lifecycle.ViewModelProvider
+import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.FloatingActionButton
@@ -184,6 +186,17 @@ abstract class QueryFragment :
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+
+        // AndroidView can deliver the status bar inset after measurement on back navigation.
+        // Remeasure only if the toolbar extends beyond the app bar's touch bounds.
+        view.doOnPreDraw {
+            val toolbar = it.findViewById<MaterialToolbar>(R.id.top_toolbar) ?: return@doOnPreDraw
+            val appBar = toolbar.parent as? AppBarLayout ?: return@doOnPreDraw
+            if (toolbar.bottom > appBar.height) {
+                appBar.requestLayout()
+            }
+        }
+
         viewModel.state.collectWithLifecycle { state ->
             view.findViewById<MaterialToolbar?>(R.id.top_toolbar)?.let { topToolbar ->
                 topToolbar.menu.findItem(R.id.refine_search)?.isVisible =
