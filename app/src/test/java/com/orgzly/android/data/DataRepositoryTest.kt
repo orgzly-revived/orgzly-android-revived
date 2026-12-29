@@ -43,7 +43,7 @@ class DataRepositoryTest {
         val repoFactory = RepoFactory(context, dbRepoBookRepository)
 
         dataRepository = DataRepository(
-            context, database, repoFactory, context.resources, localStorage, DataRepositoryShims.forTest(database))
+            context, database, repoFactory, context.resources, localStorage, DataRepositoryShims.forTest(context, database))
     }
 
     @After

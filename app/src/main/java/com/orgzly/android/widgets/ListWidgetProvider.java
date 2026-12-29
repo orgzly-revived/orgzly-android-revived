@@ -24,7 +24,7 @@ import com.orgzly.R;
 import com.orgzly.android.ActionReceiver;
 import com.orgzly.android.App;
 import com.orgzly.android.AppIntent;
-import com.orgzly.android.data.DataRepository;
+import com.orgzly.android.data.SavedSearchRepository;
 import com.orgzly.android.db.entity.SavedSearch;
 import com.orgzly.android.prefs.AppPreferences;
 import com.orgzly.android.ui.main.MainActivity;
@@ -52,7 +52,7 @@ public class ListWidgetProvider extends AppWidgetProvider {
     public static final int DONE_CLICK_TYPE = 2;
 
     @Inject
-    DataRepository dataRepository;
+    SavedSearchRepository savedSearches;
 
     public static void notifyDataSetChanged(Context context) {
         Intent intent = new Intent(context, ListWidgetProvider.class);
@@ -79,7 +79,7 @@ public class ListWidgetProvider extends AppWidgetProvider {
         if (BuildConfig.LOG_DEBUG) LogUtils.d(TAG);
 
         App.EXECUTORS.diskIO().execute(() -> {
-            SavedSearch savedSearch = getSavedSearch(context, appWidgetId);
+            SavedSearch savedSearch = getSavedSearch(context, appWidgetId, savedSearches);
 
             App.EXECUTORS.mainThread().execute(() -> {
 
@@ -243,16 +243,12 @@ public class ListWidgetProvider extends AppWidgetProvider {
         updateAppWidgetLayout(context, appWidgetManager, appWidgetId);
     }
 
-    private SavedSearch getSavedSearch(Context context, int appWidgetId) {
-        return getSavedSearch(context, appWidgetId, dataRepository);
-    }
-
-    public static SavedSearch getSavedSearch(Context context, int appWidgetId, DataRepository dataRepository) {
+    public static SavedSearch getSavedSearch(Context context, int appWidgetId, SavedSearchRepository savedSearches) {
         long filterId = context.getSharedPreferences(PREFERENCES_ID, Context.MODE_PRIVATE).getLong(getFilterPreferenceKey(appWidgetId), -1);
 
         SavedSearch savedSearch = null;
         if (filterId != -1) {
-            savedSearch = dataRepository.getSavedSearch(filterId);
+            savedSearch = savedSearches.get(filterId);
         }
 
         if (savedSearch == null) {

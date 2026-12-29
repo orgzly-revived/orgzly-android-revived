@@ -9,6 +9,7 @@ import androidx.lifecycle.asLiveData
 import androidx.lifecycle.viewModelScope
 import com.orgzly.BuildConfig
 import com.orgzly.android.data.DataRepository
+import com.orgzly.android.data.NoteQueryRepository
 import com.orgzly.android.db.entity.NoteView
 import com.orgzly.android.prefs.AppPreferences
 import com.orgzly.android.query.SimpleFilter
@@ -80,6 +81,7 @@ sealed interface QueryEvent {
 
 class QueryViewModel @AssistedInject constructor(
     private val dataRepository: DataRepository,
+    noteQueries: NoteQueryRepository,
     private val queryParser: InternalQueryParser,
     private val queryBuilder: InternalQueryBuilder,
     private val filterMapper: SimpleFilterMapper,
@@ -112,7 +114,7 @@ class QueryViewModel @AssistedInject constructor(
         it.map { it.book.name }
     }
     private val queryResult = query.filterNotNull().flatMapLatest { query ->
-        dataRepository.selectNotesFromQueryFlow(query)
+        noteQueries.observe(query)
     }
 
     val appBar: AppBar = AppBar(mapOf(

@@ -10,8 +10,9 @@ import com.orgzly.BuildConfig
 import com.orgzly.R
 import com.orgzly.android.App
 import com.orgzly.android.AppIntent
-import com.orgzly.android.data.DataRepository
+import com.orgzly.android.data.NoteQueryRepository
 import com.orgzly.android.data.NotebookDoneStates
+import com.orgzly.android.data.NotebookWorkflowRepository
 import com.orgzly.android.db.entity.NoteView
 import com.orgzly.android.prefs.AppPreferences
 import com.orgzly.android.query.Query
@@ -28,7 +29,10 @@ import javax.inject.Inject
 
 class ListWidgetService : RemoteViewsService() {
     @Inject
-    lateinit var dataRepository: DataRepository
+    lateinit var noteQueries: NoteQueryRepository
+
+    @Inject
+    lateinit var notebookWorkflows: NotebookWorkflowRepository
 
     override fun onCreate() {
         App.appComponent.inject(this)
@@ -92,9 +96,9 @@ class ListWidgetService : RemoteViewsService() {
         override fun onDataSetChanged() {
             if (BuildConfig.LOG_DEBUG) LogUtils.d(TAG)
 
-            val notes = dataRepository.selectNotesFromQuery(query)
+            val notes = noteQueries.search(query)
 
-            doneStates = dataRepository.getNotebookDoneStates()
+            doneStates = notebookWorkflows.getDoneStates()
 
             if (query.isAgenda()) {
                 val hideEmptyDaysInAgenda = AppPreferences.hideEmptyDaysInAgenda(context)

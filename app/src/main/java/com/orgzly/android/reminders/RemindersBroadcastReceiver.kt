@@ -6,7 +6,8 @@ import android.content.Intent
 import com.orgzly.BuildConfig
 import com.orgzly.android.App
 import com.orgzly.android.AppIntent
-import com.orgzly.android.data.DataRepository
+import com.orgzly.android.data.NoteQueryRepository
+import com.orgzly.android.data.NotebookWorkflowRepository
 import com.orgzly.android.data.logs.AppLogsRepository
 import com.orgzly.android.prefs.AppPreferences
 import com.orgzly.android.ui.util.userFriendlyPeriod
@@ -19,7 +20,10 @@ import javax.inject.Inject
 
 class RemindersBroadcastReceiver : BroadcastReceiver() {
     @Inject
-    lateinit var dataRepository: DataRepository
+    lateinit var noteQueries: NoteQueryRepository
+
+    @Inject
+    lateinit var notebookWorkflows: NotebookWorkflowRepository
 
     @Inject
     lateinit var appLogs: AppLogsRepository
@@ -109,7 +113,8 @@ class RemindersBroadcastReceiver : BroadcastReceiver() {
 
         if (lastRun != null) {
             val notes = NoteReminders.getNoteReminders(
-                context, dataRepository, now, lastRun, NoteReminders.INTERVAL_FROM_LAST_TO_NOW)
+                context, notebookWorkflows.getDoneStates(), noteQueries.getReminderTimes(),
+                now, lastRun, NoteReminders.INTERVAL_FROM_LAST_TO_NOW)
 
             if (notes.isNotEmpty()) {
                 // TODO: Show less, show summary
@@ -143,7 +148,8 @@ class RemindersBroadcastReceiver : BroadcastReceiver() {
      */
     private fun scheduleNextReminder(context: Context, now: DateTime, lastRun: LastRun) {
         val notes = NoteReminders.getNoteReminders(
-            context, dataRepository, now, lastRun, NoteReminders.INTERVAL_FROM_NOW)
+            context, notebookWorkflows.getDoneStates(), noteQueries.getReminderTimes(),
+            now, lastRun, NoteReminders.INTERVAL_FROM_NOW)
 
         if (notes.isNotEmpty()) {
             // Schedule only the first upcoming time
@@ -184,9 +190,9 @@ class RemindersBroadcastReceiver : BroadcastReceiver() {
 
         val reminders = mutableListOf<NoteReminder>()
 
-        val doneStates = dataRepository.getNotebookDoneStates()
+        val doneStates = notebookWorkflows.getDoneStates()
 
-        for (noteTime in dataRepository.times()) {
+        for (noteTime in noteQueries.getReminderTimes()) {
             if (noteTime.noteId == noteId
                 && noteTime.timeType == noteTimeType
                 && NoteReminders.isRelevantNoteTime(context, noteTime, doneStates)) {

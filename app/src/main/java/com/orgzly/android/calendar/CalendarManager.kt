@@ -9,7 +9,9 @@ import android.provider.CalendarContract
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.toColorInt
 import com.orgzly.BuildConfig
-import com.orgzly.android.data.DataRepository
+import com.orgzly.android.data.NoteQueryRepository
+import com.orgzly.android.data.NotebookWorkflowRepository
+import com.orgzly.android.data.SavedSearchRepository
 import com.orgzly.android.db.entity.NoteView
 import com.orgzly.android.prefs.AppPreferences
 import com.orgzly.android.query.user.InternalQueryParser
@@ -19,6 +21,7 @@ import com.orgzly.org.datetime.OrgRepeater
 import com.orgzly.org.datetime.OrgInterval
 import org.joda.time.Period
 import java.util.TimeZone
+import javax.inject.Inject
 
 data class CalendarEventTime(
     val start: Long,
@@ -27,9 +30,11 @@ data class CalendarEventTime(
     val repeater: OrgRepeater?
 )
 
-class CalendarManager(
+class CalendarManager @Inject constructor(
     private val context: Context,
-    private val dataRepository: DataRepository
+    private val savedSearches: SavedSearchRepository,
+    private val noteQueries: NoteQueryRepository,
+    private val notebookWorkflows: NotebookWorkflowRepository
 ) {
 
     companion object {
@@ -85,19 +90,19 @@ class CalendarManager(
         val searchId = AppPreferences.calendarSyncSearchId(context)
 
         if (searchId > 0) {
-            val search = dataRepository.getSavedSearch(searchId)
+            val search = savedSearches.get(searchId)
             if (search != null) {
                 LogUtils.d(TAG, "Using saved search: ${search.name} (${search.query})")
                 val query = InternalQueryParser().parse(search.query)
-                return dataRepository.selectNotesFromQuery(query)
+                return noteQueries.search(query)
             }
         }
 
         LogUtils.d(TAG, "Using default search (all notes with scheduled/deadline, no DONE)")
-        val doneStates = dataRepository.getNotebookDoneStates()
+        val doneStates = notebookWorkflows.getDoneStates()
         val appDoneStates = AppPreferences.doneKeywordsSet(context)
 
-        return dataRepository.getNotesWithScheduledOrDeadline().filter { noteView ->
+        return noteQueries.getWithScheduledOrDeadline().filter { noteView ->
             !doneStates.isDone(noteView.note.position.bookId, noteView.note.state, appDoneStates)
         }
     }

@@ -14,7 +14,7 @@ class RunSearch : ExternalAccessActionHandler() {
         val searchTerm = intent.getStringExtra("QUERY")
         if (searchTerm.isNullOrBlank()) throw ExternalHandlerFailure("invalid search term")
         val query = InternalQueryParser().parse(searchTerm)
-        val notes = dataRepository.selectNotesFromQuery(query)
+        val notes = noteQueries.search(query)
         val notesWithProps = notes.map { it to dataRepository.getNoteProperties(it.note.id) }
         return notesWithProps.map(Note::from)
     }

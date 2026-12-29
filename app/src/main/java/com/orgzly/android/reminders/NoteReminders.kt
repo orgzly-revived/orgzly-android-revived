@@ -1,7 +1,6 @@
 package com.orgzly.android.reminders
 
 import android.content.Context
-import com.orgzly.android.data.DataRepository
 import com.orgzly.android.data.NotebookDoneStates
 import com.orgzly.android.db.dao.ReminderTimeDao
 import com.orgzly.android.db.dao.ReminderTimeDao.NoteTime
@@ -23,16 +22,15 @@ object NoteReminders {
     @JvmStatic
     fun getNoteReminders(
         context: Context,
-        dataRepository: DataRepository,
+        doneStates: NotebookDoneStates,
+        noteTimes: List<NoteTime>,
         now: ReadableInstant,
         lastRun: LastRun,
         intervalType: Int): List<NoteReminder> {
 
         val result: MutableList<NoteReminder> = ArrayList()
 
-        val doneStates = dataRepository.getNotebookDoneStates()
-
-        for (noteTime in dataRepository.times()) {
+        for (noteTime in noteTimes) {
             if (isRelevantNoteTime(context, noteTime, doneStates)) {
                 val orgDateTime = OrgDateTime.parse(noteTime.orgTimestampString)
 

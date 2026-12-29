@@ -14,7 +14,7 @@ class GetOrgInfo : ExternalAccessActionHandler() {
             dataRepository.getBooks().map(Book::from).toTypedArray()
 
     private fun getSavedSearches() =
-            dataRepository.getSavedSearches().map(SavedSearch::from).toTypedArray()
+            savedSearches.getAll().map(SavedSearch::from).toTypedArray()
 
     private fun getNote(intent: Intent) =
             Note.from(intent.getNoteAndProps())

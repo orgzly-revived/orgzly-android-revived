@@ -7,6 +7,7 @@ import com.orgzly.android.LocalStorage
 import com.orgzly.android.data.DataRepository
 import com.orgzly.android.data.DataRepositoryShims
 import com.orgzly.android.data.DbRepoBookRepository
+import com.orgzly.android.data.NoteQueryRepository
 import com.orgzly.android.db.OrgzlyDatabase
 import com.orgzly.android.db.entity.BookView
 import com.orgzly.android.db.entity.NoteView
@@ -38,6 +39,7 @@ class QueryResultTest {
 
     private lateinit var context: Context
     private lateinit var dataRepository: DataRepository
+    private lateinit var noteQueries: NoteQueryRepository
     private lateinit var database: OrgzlyDatabase
 
     @Before
@@ -51,8 +53,10 @@ class QueryResultTest {
         val localStorage = LocalStorage(context)
         val repoFactory = RepoFactory(context, dbRepoBookRepository)
 
+        val shims = DataRepositoryShims.forTest(context, database)
+        noteQueries = shims.noteQueries
         dataRepository = DataRepository(
-            context, database, repoFactory, context.resources, localStorage, DataRepositoryShims.forTest(database))
+            context, database, repoFactory, context.resources, localStorage, shims)
 
         // Set default preferences for tests
         AppPreferences.states(context, "TODO NEXT | DONE")
@@ -81,7 +85,7 @@ class QueryResultTest {
     private fun searchNotes(queryString: String): List<NoteView> {
         val parser = InternalQueryParser()
         val parsedQuery = parser.parse(queryString)
-        return dataRepository.selectNotesFromQuery(parsedQuery)
+        return noteQueries.search(parsedQuery)
     }
 
     @Test

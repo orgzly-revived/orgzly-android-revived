@@ -19,7 +19,7 @@ class ManageWidgets : ExternalAccessActionHandler() {
         val widgetManager = AppWidgetManager.getInstance(context)
         val componentName = ComponentName(context.packageName, ListWidgetProvider::class.java.name)
         return widgetManager.getAppWidgetIds(componentName)
-            .associateWith { ListWidgetProvider.getSavedSearch(context, it, dataRepository) }
+            .associateWith { ListWidgetProvider.getSavedSearch(context, it, savedSearches) }
     }
 
     private fun setWidget(intent: Intent, context: Context) {
