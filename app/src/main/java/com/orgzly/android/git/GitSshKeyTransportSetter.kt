@@ -7,11 +7,16 @@ import org.eclipse.jgit.annotations.NonNull
 import org.eclipse.jgit.api.TransportCommand
 import org.eclipse.jgit.api.TransportConfigCallback
 import org.eclipse.jgit.internal.transport.sshd.OpenSshServerKeyDatabase
+import org.eclipse.jgit.transport.CredentialsProvider
+import org.eclipse.jgit.transport.RemoteSession
 import org.eclipse.jgit.transport.SshSessionFactory
+import org.eclipse.jgit.transport.URIish
 import org.eclipse.jgit.transport.SshTransport
 import org.eclipse.jgit.transport.Transport
 import org.eclipse.jgit.transport.sshd.ServerKeyDatabase
+import org.eclipse.jgit.transport.sshd.SshdSession
 import org.eclipse.jgit.transport.sshd.SshdSessionFactory
+import org.eclipse.jgit.util.FS
 import java.io.File
 import java.security.KeyPair
 
@@ -19,8 +24,10 @@ class GitSshKeyTransportSetter: GitTransportSetter {
     private val configCallback: TransportConfigCallback
     private val context = App.getAppContext()
 
+    private val sessions: SyncSshSessions
+
     init {
-        val factory: SshSessionFactory = object : SshdSessionFactory(null, null) {
+        val factory = object : SshdSessionFactory(null, null) {
 
             override fun getHomeDirectory(): File { return context.filesDir }
 
@@ -48,16 +55,22 @@ class GitSshKeyTransportSetter: GitTransportSetter {
             }
         }
 
-        SshSessionFactory.setInstance(factory)
+        sessions = SyncSshSessions(factory)
 
         // org.apache.sshd.common.config.keys.IdentityUtils freaks out if user.home is not set
         System.setProperty("user.home", context.filesDir.toString())
 
         configCallback = TransportConfigCallback { transport: Transport ->
             val sshTransport = transport as SshTransport
-            sshTransport.sshSessionFactory = factory
+            sshTransport.sshSessionFactory = sessions
         }
     }
+
+    override fun beginSync() {
+        sessions.reuse = true
+    }
+
+    override fun close() = sessions.close()
 
     override fun setTransport(tc: TransportCommand<*, *>): TransportCommand<*, *> {
         tc.setTransportConfigCallback(configCallback)
@@ -65,4 +78,36 @@ class GitSshKeyTransportSetter: GitTransportSetter {
         return tc
     }
 
+}
+
+/** Share a session only within one sync and only for the same SSH endpoint. */
+internal class SyncSshSessions(private val factory: SshSessionFactory) : SshSessionFactory(), AutoCloseable {
+    var reuse = false
+    private var uri: URIish? = null
+    @Volatile private var session: RemoteSession? = null
+
+    override fun getType() = factory.type
+
+    override fun getSession(uri: URIish, credentials: CredentialsProvider?, fs: FS, timeout: Int): RemoteSession {
+        if (uri == this.uri) session?.let { return it }
+        val opened = factory.getSession(uri, credentials, fs, timeout)
+        if (reuse && session == null) {
+            session = opened
+            this.uri = uri
+            // Some servers close their side after a command or an idle timeout.
+            if (opened is SshdSession) opened.addCloseListener { if (session === it) session = null }
+        }
+        return opened
+    }
+
+    override fun releaseSession(remote: RemoteSession) {
+        if (remote !== session) factory.releaseSession(remote)
+    }
+
+    override fun close() {
+        reuse = false
+        session?.let { factory.releaseSession(it) }
+        session = null
+        (factory as? AutoCloseable)?.close()
+    }
 }
