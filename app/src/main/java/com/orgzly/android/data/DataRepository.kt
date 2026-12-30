@@ -188,10 +188,17 @@ class DataRepository @Inject constructor(
             tmpFile.delete()
         }
 
-        updateBookLinkAndSync(bookView.book.id, uploadedBook)
+        markBookSaved(bookView.book, uploadedBook)
+    }
 
-        updateBookIsModified(bookView.book.id, false)
-
+    fun markBookSaved(exported: Book, uploadedBook: VersionedRook) {
+        db.runInTransaction {
+            updateBookLinkAndSync(exported.id, uploadedBook)
+            // Edits made while the export was being committed must stay pending.
+            if (getBook(exported.id)?.mtime == exported.mtime) {
+                updateBookIsModified(exported.id, false)
+            }
+        }
     }
 
     @Throws(IOException::class)
@@ -1922,7 +1929,8 @@ class DataRepository @Inject constructor(
             @Suppress("UNUSED_PARAMETER") format: BookFormat,
             file: File,
             vrook: VersionedRook? = null,
-            selectedEncoding: String? = null
+            selectedEncoding: String? = null,
+            expectedBook: Book? = null
     ): BookView? {
 
         val encoding = if (selectedEncoding == null && AppPreferences.forceUtf8(context)) {
@@ -1931,7 +1939,7 @@ class DataRepository @Inject constructor(
             selectedEncoding
         }
 
-        val bookId = loadBookFromFile(file.path, name, vrook, encoding)
+        val bookId = loadBookFromFile(file.path, name, vrook, encoding, expectedBook)
 
         return getBookView(bookId)
     }
@@ -1940,13 +1948,26 @@ class DataRepository @Inject constructor(
             filePath: String,
             bookName: String,
             vrook: VersionedRook?,
-            selectedEncoding: String?): Long {
+            selectedEncoding: String?,
+            expectedBook: Book?): Long {
 
         try {
             val encoding = Encoding.detect(filePath, selectedEncoding)
 
             return db.runInTransaction(Callable {
+                // Check the sync snapshot in the same transaction that replaces the notes.
+                val bookId = if (expectedBook == null) {
+                    db.book().getOrInsert(bookName)
+                } else {
+                    val current = db.book().get(bookName)
+                    check(current != null && current.id == expectedBook.id &&
+                            current.mtime == expectedBook.mtime && current.isModified == expectedBook.isModified) {
+                        "Notebook changed during sync: $bookName"
+                    }
+                    current.id
+                }
                 loadBookFromReader(
+                        bookId,
                         bookName,
                         vrook,
                         InputStreamReader(FileInputStream(File(filePath)), encoding.used),
@@ -1966,6 +1987,7 @@ class DataRepository @Inject constructor(
 
     @Throws(IOException::class)
     private fun loadBookFromReader(
+            bookId: Long,
             bookName: String,
             vrook: VersionedRook?,
             inReader: Reader,
@@ -1974,8 +1996,6 @@ class DataRepository @Inject constructor(
         val startedAt = System.currentTimeMillis()
 
         if (BuildConfig.LOG_DEBUG) LogUtils.d(TAG, "Loading book $bookName...")
-
-        val bookId = db.book().getOrInsert(bookName)
 
         // Delete all notes from this book
         db.note().deleteByBookId(bookId)
@@ -2656,13 +2676,16 @@ class DataRepository @Inject constructor(
         }
     }
 
-    fun getSyncRepos(): List<SyncRepo> {
+    @JvmOverloads
+    fun getSyncRepos(failures: MutableMap<String, Exception>? = null): List<SyncRepo> {
         val list = ArrayList<SyncRepo>()
         for ((id, type, url) in getRepos()) {
             try {
                 list.add(getRepoInstance(id, type, url))
+            } catch (e: java.util.concurrent.CancellationException) {
+                throw e
             } catch (e: Exception) {
-                e.printStackTrace()
+                if (failures != null) failures[url] = e else e.printStackTrace()
             }
 
         }

@@ -4,8 +4,8 @@ import android.content.Context
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.orgzly.R
 import com.orgzly.android.db.entity.Repo
-import com.orgzly.android.git.GitFileSynchronizer
 import com.orgzly.android.git.GitPreferencesFromRepoPrefs
 import com.orgzly.android.prefs.AppPreferences
 import com.orgzly.android.prefs.RepoPreferences
@@ -23,22 +23,22 @@ class GitRepoTest : SyncRepoTest {
 
     private lateinit var gitWorkingTree: File
     private lateinit var bareRepoDir: File
-    private lateinit var gitFileSynchronizer: GitFileSynchronizer
     private lateinit var syncRepo: SyncRepo
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Before
     fun setup() {
         bareRepoDir = createTempDirectory().toFile()
-        Git.init().setBare(true).setDirectory(bareRepoDir).call()
+        Git.init().setBare(true).setDirectory(bareRepoDir).call().close()
         AppPreferences.gitIsEnabled(context, true)
-        val repo = Repo(0, RepoType.GIT, "file://$bareRepoDir")
+        val repo = Repo(0, RepoType.GIT, bareRepoDir.toURI().toASCIIString())
         val repoPreferences = RepoPreferences(context, repo.id, repo.url.toUri())
+        gitWorkingTree = createTempDirectory().toFile()
+        repoPreferences.repoPreferences.edit()
+            .putString(context.getString(R.string.pref_key_git_repository_filepath), gitWorkingTree.path)
+            .commit()
         val gitPreferences = GitPreferencesFromRepoPrefs(repoPreferences)
-        gitWorkingTree = File(gitPreferences.repositoryFilepath())
-        gitWorkingTree.mkdirs()
-        val git = GitRepo.ensureRepositoryExists(gitPreferences, true, null)
-        gitFileSynchronizer = GitFileSynchronizer(git, gitPreferences)
+        GitRepo.ensureRepositoryExists(gitPreferences, true, null).close()
         val repoPropsMap = HashMap<String, String>()
         val repoWithProps = RepoWithProps(repo, repoPropsMap)
         syncRepo = GitRepo.getInstance(repoWithProps, context)
@@ -46,6 +46,7 @@ class GitRepoTest : SyncRepoTest {
 
     @After
     fun tearDown() {
+        if (::syncRepo.isInitialized) (syncRepo as GitRepo).close()
         gitWorkingTree.deleteRecursively()
         bareRepoDir.deleteRecursively()
     }

@@ -1,24 +1,20 @@
 package com.orgzly.android.repos;
 
-import static com.orgzly.android.git.GitFileSynchronizer.PRE_SYNC_MARKER_BRANCH;
-
 import android.content.Context;
 import android.net.Uri;
-import android.util.Log;
 
-import com.orgzly.BuildConfig;
 import com.orgzly.R;
 import com.orgzly.android.App;
 import com.orgzly.android.BookFormat;
 import com.orgzly.android.BookName;
 import com.orgzly.android.db.entity.Repo;
+import com.orgzly.android.git.GitBookCommit;
 import com.orgzly.android.git.GitFileSynchronizer;
 import com.orgzly.android.git.GitPreferences;
 import com.orgzly.android.git.GitPreferencesFromRepoPrefs;
 import com.orgzly.android.git.GitTransportSetter;
 import com.orgzly.android.prefs.AppPreferences;
 import com.orgzly.android.prefs.RepoPreferences;
-import com.orgzly.android.util.LogUtils;
 
 import org.eclipse.jgit.api.CloneCommand;
 import org.eclipse.jgit.api.Git;
@@ -41,10 +37,11 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
-public class GitRepo implements SyncRepo, TwoWaySyncRepo {
-    private final static String TAG = GitRepo.class.getName();
+public class GitRepo implements SyncRepo, AutoCloseable {
     private final long repoId;
 
     /**
@@ -91,9 +88,9 @@ public class GitRepo implements SyncRepo, TwoWaySyncRepo {
 
     public static Git ensureRepositoryExists(
             GitPreferences prefs, boolean clone, ProgressMonitor pm) throws IOException {
-        return ensureRepositoryExists(
-                prefs.remoteUri(), new File(prefs.repositoryFilepath()),
-                prefs.createTransportSetter(), clone, pm);
+        File dir = new File(prefs.repositoryFilepath());
+        return clone ? cloneRepo(prefs.remoteUri(), dir, prefs.createTransportSetter(), pm)
+                     : verifyExistingRepo(dir);
     }
 
     public static Git ensureRepositoryExists(
@@ -124,7 +121,7 @@ public class GitRepo implements SyncRepo, TwoWaySyncRepo {
                     String.format("Directory %s is not a git repository.",
                             directoryFile.getAbsolutePath()));
         }
-        return new Git(frb.build());
+        return Git.open(directoryFile);
     }
 
     /**
@@ -168,9 +165,11 @@ public class GitRepo implements SyncRepo, TwoWaySyncRepo {
         }
     }
 
-    private Git git;
-    private GitFileSynchronizer synchronizer;
-    private GitPreferences preferences;
+    private final Git git;
+    private final GitFileSynchronizer synchronizer;
+    private final GitPreferences preferences;
+    private RevCommit beforeFetch;
+    private RevCommit fetched;
 
     public GitRepo(long id, Git g, GitPreferences prefs) {
         repoId = id;
@@ -200,14 +199,6 @@ public class GitRepo implements SyncRepo, TwoWaySyncRepo {
         return currentVersionedRook(Uri.EMPTY.buildUpon().appendPath(repoRelativePath).build());
     }
 
-    private RevWalk walk() {
-        return new RevWalk(git.getRepository());
-    }
-
-    RevCommit getCommitFromRevisionString(String revisionString) throws IOException {
-        return walk().parseCommit(ObjectId.fromString(revisionString));
-    }
-
     @Override
     public VersionedRook retrieveBook(String repoRelativePath, File destination) throws IOException {
 
@@ -227,46 +218,76 @@ public class GitRepo implements SyncRepo, TwoWaySyncRepo {
         return synchronizer.openRepoFileInputStream(sourceUri.getPath());
     }
 
-    private VersionedRook currentVersionedRook(Uri uri) {
-        RevCommit commit = null;
+    private VersionedRook currentVersionedRook(Uri uri) throws IOException {
         uri = Uri.parse(Uri.decode(uri.toString()));
         try {
-            commit = synchronizer.getLastCommitOfFile(uri);
+            return versionAt(uri, synchronizer.getLastCommitOfFile(uri));
         } catch (GitAPIException e) {
-            e.printStackTrace();
+            throw new IOException(e);
         }
-        assert commit != null;
-        long mtime = (long)commit.getCommitTime()*1000;
+    }
+
+    private VersionedRook versionAt(Uri uri, RevCommit commit) {
+        long mtime = (long) commit.getCommitTime() * 1000;
         return new VersionedRook(repoId, RepoType.GIT, getUri(), uri, commit.name(), mtime);
     }
 
-    public boolean isUnchanged() throws IOException {
-        // Check if the current head is unchanged.
-        // If so, we can read all the VersionedRooks from the database.
-        synchronizer.setBranchAndGetLatest();
-        // If current HEAD is null, there are no commits, and this means there are no remote
-        // changes to handle.
-        if (synchronizer.currentHead() == null) return true;
-        if (synchronizer.currentHead().equals(synchronizer.getCommit(PRE_SYNC_MARKER_BRANCH)))
-            return true;
-        return false;
+    public void beginSync() {
+        synchronizer.beginSync();
+    }
+
+    @Override
+    public void close() {
+        synchronizer.endSync();
+        git.close();
+    }
+
+    public List<VersionedRook> fetchBooks(Map<String, VersionedRook> cached) throws IOException {
+        beforeFetch = synchronizer.setBranchAndGetLatest();
+        fetched = synchronizer.currentHead();
+        return listBooks(fetched, cached);
     }
 
     public List<VersionedRook> getBooks() throws IOException {
-        List<VersionedRook> result = new ArrayList<>();
-        if (synchronizer.currentHead() == null) {
-            return result;
-        }
+        return listBooks(synchronizer.currentHead(), Collections.emptyMap());
+    }
 
-        TreeWalk walk = new TreeWalk(git.getRepository());
-        walk.reset();
-        walk.setRecursive(true);
-        walk.addTree(synchronizer.currentHead().getTree());
+    private List<VersionedRook> listBooks(RevCommit head, Map<String, VersionedRook> cached) throws IOException {
+        List<VersionedRook> result = new ArrayList<>();
+        if (head == null) return result;
+
+        try (TreeWalk walk = new TreeWalk(git.getRepository());
+             RevWalk history = new RevWalk(git.getRepository())) {
+            walk.setRecursive(true);
+            walk.addTree(head.getTree());
+            walk.setFilter(bookFilter());
+            while (walk.next()) {
+                String path = walk.getPathString();
+                VersionedRook previous = cached.get(path);
+                // Compare Git blobs against what actually made it into the DB. HEAD alone
+                // cannot tell us whether the last import was interrupted or failed.
+                if (previous != null && ObjectId.isId(previous.getRevision()) &&
+                        history.getObjectReader().has(ObjectId.fromString(previous.getRevision()))) {
+                    RevCommit synced = history.parseCommit(ObjectId.fromString(previous.getRevision()));
+                    try (TreeWalk old = TreeWalk.forPath(history.getObjectReader(), path, synced.getTree())) {
+                        if (old != null && old.getObjectId(0).equals(walk.getObjectId(0))) {
+                            result.add(previous);
+                            continue;
+                        }
+                    }
+                }
+                result.add(currentVersionedRook(Uri.withAppendedPath(Uri.EMPTY, path)));
+            }
+        }
+        return result;
+    }
+
+    private TreeFilter bookFilter() {
         final RepoIgnoreNode ignores = new RepoIgnoreNode(this);
         boolean supportsSubFolders = AppPreferences.subfolderSupport(App.getAppContext());
-        walk.setFilter(new TreeFilter() {
+        return new TreeFilter() {
             @Override
-            public boolean include(TreeWalk walker) {
+            public boolean include(TreeWalk walk) {
                 final FileMode mode = walk.getFileMode();
                 final boolean isDirectory = mode == FileMode.TREE;
                 final String repoRelativePath = walk.getPathString();
@@ -274,7 +295,8 @@ public class GitRepo implements SyncRepo, TwoWaySyncRepo {
                     return false;
                 if (isDirectory)
                     return supportsSubFolders;
-                return BookName.isSupportedFormatFileName(repoRelativePath);
+                return (mode == FileMode.REGULAR_FILE || mode == FileMode.EXECUTABLE_FILE)
+                        && BookName.isSupportedFormatFileName(repoRelativePath);
             }
 
             @Override
@@ -286,11 +308,7 @@ public class GitRepo implements SyncRepo, TwoWaySyncRepo {
             public TreeFilter clone() {
                 return this;
             }
-        });
-        while (walk.next()) {
-            result.add(currentVersionedRook(Uri.withAppendedPath(Uri.EMPTY, walk.getPathString())));
-        }
-        return result;
+        };
     }
 
     public Uri getUri() {
@@ -316,39 +334,33 @@ public class GitRepo implements SyncRepo, TwoWaySyncRepo {
         }
     }
 
-    @Override
-    public TwoWaySyncResult syncBook(
-            Uri uri, VersionedRook current, File fromDB) throws IOException {
-        String repoRelativePath = uri.getPath().replaceFirst("^/", "");
-        boolean merged = true;
-        if (current != null) {
-            RevCommit rookCommit = getCommitFromRevisionString(current.getRevision());
-            if (BuildConfig.LOG_DEBUG) {
-                LogUtils.d(TAG, String.format("Syncing file %s, rookCommit: %s", repoRelativePath, rookCommit));
-            }
-            merged = synchronizer.updateAndCommitFileFromRevisionAndMerge(
-                    fromDB, repoRelativePath,
-                    synchronizer.getFileRevision(repoRelativePath, rookCommit),
-                    rookCommit);
-
-            if (merged) {
-                // Our change was successfully merged. Make an attempt
-                // to return to the main branch, if we are not on it.
-                if (!git.getRepository().getBranch().equals(preferences.branchName())) {
-                    synchronizer.attemptReturnToMainBranch();
-                }
-            }
-        } else {
-            Log.w(TAG, "Unable to find previous commit, loading from repository.");
+    public GitBookCommit.Result commitBooks(Map<String, GitBookCommit.Edit> edits) throws IOException {
+        RevCommit target = null;
+        if (!edits.isEmpty() && !getCurrentBranch().equals(preferences.branchName())) {
+            target = synchronizer.getCommit(preferences.remoteName() + "/" + preferences.branchName());
         }
-        File writeBackFile = synchronizer.workTreeFile(repoRelativePath);
-        return new TwoWaySyncResult(
-                currentVersionedRook(Uri.EMPTY.buildUpon().appendPath(repoRelativePath).build()), merged,
-                writeBackFile);
+        return new GitBookCommit(git).commit(beforeFetch, fetched, edits, target);
     }
 
-    public void tryPushIfHeadDiffersFromRemote() {
-        synchronizer.tryPushIfHeadDiffersFromRemote();
+    public File bookFile(String path) {
+        return synchronizer.workTreeFile(path);
+    }
+
+    public VersionedRook bookVersion(String path, GitBookCommit.Result result) throws IOException {
+        // Use the checkout diff to avoid a history walk per exported notebook. An export
+        // identical to the existing blob keeps its own last-change revision.
+        if (result.getUpdated().contains(path)) {
+            return versionAt(Uri.parse("/" + path), result.getCommit());
+        }
+        return currentVersionedRook(Uri.EMPTY.buildUpon().appendPath(path).build());
+    }
+
+    public void pushIfNeeded() throws IOException {
+        try {
+            synchronizer.pushIfHeadDiffersFromRemote();
+        } finally {
+            synchronizer.endSync();
+        }
     }
 
     public String getCurrentBranch() throws IOException {

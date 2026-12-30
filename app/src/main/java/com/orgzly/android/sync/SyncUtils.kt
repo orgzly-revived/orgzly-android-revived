@@ -4,15 +4,15 @@ import androidx.core.net.toUri
 import com.orgzly.BuildConfig
 import com.orgzly.android.BookFormat
 import com.orgzly.android.BookName
-import com.orgzly.android.NotesOrgExporter
 import com.orgzly.android.data.DataRepository
 import com.orgzly.android.db.entity.BookAction
+import com.orgzly.android.db.entity.BookView
 import com.orgzly.android.db.entity.Repo
 import com.orgzly.android.repos.GitRepo
 import com.orgzly.android.repos.SyncRepo
-import com.orgzly.android.repos.TwoWaySyncRepo
 import com.orgzly.android.repos.VersionedRook
 import com.orgzly.android.util.LogUtils
+import kotlinx.coroutines.CancellationException
 import java.io.IOException
 
 object SyncUtils {
@@ -24,26 +24,37 @@ object SyncUtils {
     @Throws(IOException::class)
     @JvmStatic
     fun getBooksFromAllRepos(dataRepository: DataRepository, repos: List<SyncRepo>? = null): List<VersionedRook> {
-        val result = ArrayList<VersionedRook>()
+        return collectBooks(repos ?: dataRepository.getSyncRepos(), dataRepository.getBooks())
+    }
 
-        val repoList = repos ?: dataRepository.getSyncRepos()
+    private fun collectBooks(
+        repos: List<SyncRepo>,
+        localBooks: List<BookView>,
+        failures: MutableMap<String, Exception>? = null
+    ): List<VersionedRook> {
+        val cached = localBooks.mapNotNull { book ->
+            book.syncedTo?.takeIf { book.linkRepo?.id == it.repoId }
+        }.groupBy { it.repoUri.toString() }
 
-        for (repo in repoList) {
-            if (repo is GitRepo && repo.isUnchanged) {
-                for (book in dataRepository.getBooks()) {
-                    if (book.hasLink() && book.linkRepo!!.url == repo.uri.toString() && book.hasSync()) {
-                        result.add(book.syncedTo!!)
+        return repos.flatMap { repo ->
+            try {
+                if (repo is GitRepo) {
+                    if (failures != null) repo.beginSync()
+                    val byPath = cached[repo.uri.toString()].orEmpty().associateBy {
+                        BookName.getRepoRelativePath(it.repoUri, it.uri)
                     }
+                    repo.fetchBooks(byPath)
+                } else {
+                    repo.books
                 }
-                if (result.isNotEmpty()) {
-                    continue
-                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (failures == null) throw e
+                failures[repo.uri.toString()] = e
+                emptyList()
             }
-            val libBooks = repo.books
-            /* Each book in repository. */
-            result.addAll(libBooks)
         }
-        return result
     }
 
     /**
@@ -54,16 +65,37 @@ object SyncUtils {
      */
     @Throws(IOException::class)
     @JvmStatic
-    fun groupAllNotebooksByName(dataRepository: DataRepository): Map<String, BookNamesake> {
+    @JvmOverloads
+    fun groupAllNotebooksByName(
+        dataRepository: DataRepository,
+        repos: List<SyncRepo> = dataRepository.getSyncRepos(),
+        failures: MutableMap<String, Exception>? = null
+    ): Map<String, BookNamesake> {
         if (BuildConfig.LOG_DEBUG) LogUtils.d(TAG, "Collecting all local and remote books ...")
 
-        val repos = dataRepository.getSyncRepos()
-
         val localBooks = dataRepository.getBooks()
-        val versionedRooks = getBooksFromAllRepos(dataRepository, repos)
+        val versionedRooks = collectBooks(repos, localBooks, failures)
 
         /* Group local and remote books by name. */
         val namesakes = BookNamesake.getAll(localBooks, versionedRooks)
+
+        if (!failures.isNullOrEmpty()) {
+            // An incomplete listing cannot establish a deletion or a unique destination.
+            // Keep existing links and defer discovery of unlinked books to the next sync.
+            val entries = namesakes.values.iterator()
+            while (entries.hasNext()) {
+                val local = entries.next().book
+                val url = local?.linkRepo?.url
+                if (url == null) {
+                    entries.remove()
+                } else if (url in failures) {
+                    val error = failures.getValue(url)
+                    dataRepository.setBookLastActionAndSyncStatus(local.book.id,
+                        BookAction.forNow(BookAction.Type.ERROR, error.localizedMessage ?: error.toString()))
+                    entries.remove()
+                }
+            }
+        }
 
         /* If there is no local book, create empty "dummy" one. */
         for (namesake in namesakes.values) {
@@ -89,23 +121,6 @@ object SyncUtils {
         val repoUrl: String
         val repositoryPath: String
         var bookAction: BookAction? = null
-
-        // FIXME: This is a pretty nasty hack that completely circumvents the existing code path
-        if (namesake.rooks.isNotEmpty()) {
-            val rook = namesake.rooks[0]
-            if (rook != null && namesake.status !== BookSyncStatus.NO_CHANGE) {
-                val repo = dataRepository.getRepoInstance(
-                    rook.repoId, rook.repoType, rook.repoUri.toString())
-                if (repo is GitRepo) {
-                    if (!handleTwoWaySync(dataRepository, repo as TwoWaySyncRepo, namesake)) {
-                        throw Exception("Merge conflict; saved to temporary branch.")
-                    }
-                    return BookAction.forNow(
-                        BookAction.Type.INFO,
-                        namesake.status.msg(String.format("branch '%s'", repo.currentBranch)))
-                }
-            }
-        }
 
         when (namesake.status!!) {
             BookSyncStatus.NO_CHANGE ->
@@ -180,46 +195,5 @@ object SyncUtils {
         }
 
         return bookAction
-    }
-
-    @Throws(IOException::class)
-    private fun handleTwoWaySync(dataRepository: DataRepository, repo: TwoWaySyncRepo, namesake: BookNamesake): Boolean {
-        val (book, _, _, currentRook) = namesake.book
-        val someRook = currentRook ?: namesake.rooks[0]
-        val newRook: VersionedRook?
-        var noNewMergeConflicts = true
-        // If there are only local changes, the GitRepo.syncBook method is overly complicated.
-        if (namesake.status == BookSyncStatus.BOOK_WITH_LINK_LOCAL_MODIFIED) {
-            val repoRelativePath = BookName.getRepoRelativePath(repo.getUri(), namesake.book.syncedTo!!.uri)
-            dataRepository.saveBookToRepo(namesake.book.linkRepo!!, repoRelativePath, namesake.book, BookFormat.ORG)
-        } else {
-            val dbFile = dataRepository.getTempBookFile()
-            try {
-                NotesOrgExporter(dataRepository).exportBook(book, dbFile)
-                val (newRook1, merged, loadFile) =
-                    repo.syncBook(someRook.uri, currentRook, dbFile)
-                noNewMergeConflicts = merged
-                newRook = newRook1
-                // We only need to write it if syncback is needed
-                if (loadFile != null) {
-                    val repoRelativePath = BookName.getRepoRelativePath(repo.getUri(), newRook.uri)
-                    val bookName = BookName.fromRepoRelativePath(repoRelativePath)
-                    if (BuildConfig.LOG_DEBUG) LogUtils.d(TAG, "Loading from file '$loadFile'")
-                    dataRepository.loadBookFromFile(
-                        bookName.name,
-                        bookName.format,
-                        loadFile,
-                        newRook)
-                    // TODO: db.book().updateIsModified(bookView.book.id, false)
-                    // Instead of:
-                    // dataRepository.updateBookMtime(loadedBook.getBook().getId(), 0);
-                }
-            } finally {
-                /* Delete temporary files. */
-                dbFile.delete()
-            }
-            dataRepository.updateBookLinkAndSync(book.id, newRook!!)
-        }
-        return noNewMergeConflicts
     }
 }
