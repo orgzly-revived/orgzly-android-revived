@@ -1,10 +1,14 @@
 package com.orgzly.android.ui
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import androidx.core.content.IntentCompat
+import androidx.test.core.app.ApplicationProvider
+import com.orgzly.R
 import com.orgzly.android.AppDataRule
 import com.orgzly.android.AppIntent
+import com.orgzly.android.db.entity.Book
 import com.orgzly.android.prefs.AppPreferences
 import com.orgzly.android.ui.capture.CaptureTemplate
 import com.orgzly.android.ui.main.MainActivity
@@ -67,6 +71,39 @@ class BookShortcutTest {
             val intent = shortcutIntent(activity, "Minutes")
             assertEquals(id, intent.getLongExtra(AppIntent.EXTRA_BOOK_ID, -1))
             assertEquals("meeting", intent.getStringExtra(AppIntent.EXTRA_CAPTURE_TEMPLATE_ID))
+        }
+    }
+
+    @Test
+    fun keepsLauncherIdsAndUsesTheTitleOnlyForTheLongLabel() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val book = Book(42, "inbox", title = "Inbox title")
+        val open = BookShortcuts.openNotebook(context, book)
+        val newNote = BookShortcuts.newNote(context, book)
+        val template = BookShortcuts.newNote(context, book, CaptureTemplate(id = "task", name = " "))
+
+        assertEquals("notebook-42", open.id)
+        assertEquals("template-42", newNote.id)
+        assertEquals("template-42-task", template.id)
+        for (shortcut in listOf(open, newNote)) {
+            assertEquals("inbox", shortcut.shortLabel)
+            assertEquals("Inbox title", shortcut.longLabel)
+        }
+        assertEquals(context.getString(R.string.capture_template), template.shortLabel)
+        assertEquals(template.shortLabel, template.longLabel)
+    }
+
+    @Test
+    fun cancelingTheTemplatePickerDoesNotCreateAShortcut() {
+        val id = data.loadBook("inbox", "")
+        withChooser(TemplateChooserActivity::class.java) { activity ->
+            AppPreferences.setCaptureTemplates(activity, listOf(CaptureTemplate(name = "Task")))
+            activity.onBookClicked(id)
+            activity.alertDialog!!.cancel()
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertTrue(activity.isFinishing)
+            assertEquals(Activity.RESULT_CANCELED, shadowOf(activity).resultCode)
+            assertNull(shadowOf(activity).resultIntent)
         }
     }
 
