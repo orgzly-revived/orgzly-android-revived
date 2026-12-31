@@ -49,7 +49,7 @@ class SharingShortcutsManager {
 
                 val id = shortcutIdFromBookId(bookId)
                 val name = book.name
-                val title = BookUtils.getFragmentTitleForBook(book)
+                val title = book.displayTitle
                 val icon = IconCompat.createWithResource(context, R.mipmap.cic_shortcut_notebook)
                 val categories = setOf(categoryTextShareTarget)
                 val intent = ShareActivity.createNewNoteIntent(context).apply {

@@ -10,7 +10,7 @@ import androidx.core.graphics.drawable.IconCompat;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.orgzly.R;
 import com.orgzly.android.AppIntent;
-import com.orgzly.android.BookUtils;
+import com.orgzly.android.BookTitleKt;
 import com.orgzly.android.db.entity.Book;
 import com.orgzly.android.prefs.AppPreferences;
 import com.orgzly.android.ui.capture.CaptureTemplate;
@@ -92,7 +92,7 @@ public class TemplateChooserActivity extends BookChooserActivity {
         } else {
             id = "template-" + book.getId();
             name = book.getName();
-            title = BookUtils.getFragmentTitleForBook(book);
+            title = BookTitleKt.getDisplayTitle(book);
         }
 
         IconCompat icon = createIcon();

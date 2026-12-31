@@ -12,7 +12,7 @@ import com.orgzly.BuildConfig;
 import com.orgzly.R;
 import com.orgzly.android.App;
 import com.orgzly.android.AppIntent;
-import com.orgzly.android.BookUtils;
+import com.orgzly.android.BookTitleKt;
 import com.orgzly.android.data.DataRepository;
 import com.orgzly.android.db.entity.Book;
 import com.orgzly.android.ui.books.BooksFragment;
@@ -77,7 +77,7 @@ public class BookChooserActivity extends CommonActivity
 
             String id = "notebook-" + bookId;
             String name = book.getName();
-            String title = BookUtils.getFragmentTitleForBook(book);
+            String title = BookTitleKt.getDisplayTitle(book);
             Intent launchIntent = createLaunchIntent(book);
             IconCompat icon = createIcon();
 

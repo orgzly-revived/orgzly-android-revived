@@ -29,7 +29,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.orgzly.BuildConfig
 import com.orgzly.R
 import com.orgzly.android.App
-import com.orgzly.android.BookUtils
+import com.orgzly.android.displayTitle
 import com.orgzly.android.NotesOrgExporter
 import com.orgzly.android.data.DataRepository
 import com.orgzly.android.db.entity.BookView
@@ -650,7 +650,7 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
 
         viewModel.noteDetailsDataEvent.observeSingle(viewLifecycleOwner) { data ->
             data.book?.let {
-                val bookTitle = BookUtils.getFragmentTitleForBook(it.book)
+                val bookTitle = it.book.displayTitle
 
                 val breadcrumbs = Breadcrumbs().apply {
                     // Notebook
@@ -1176,7 +1176,7 @@ class NoteFragment : CommonFragment(), View.OnClickListener, TimestampDialogFrag
 
         updateViewsFromPayload()
 
-        val title = BookUtils.getFragmentTitleForBook(viewModel.bookView.value?.book)
+        val title = viewModel.bookView.value?.book?.displayTitle
         binding.breadcrumbsText.text = title
         binding.locationButton.text = title
 
