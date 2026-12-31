@@ -34,7 +34,9 @@ data class CaptureTemplate(
     @SerializedName("tags")
     val tags: String = "",
     @SerializedName("isScheduled")
-    val isScheduled: Boolean = false
+    val isScheduled: Boolean = false,
+    @SerializedName("useDatetree")
+    val useDatetree: Boolean = false
 )
 
 /**

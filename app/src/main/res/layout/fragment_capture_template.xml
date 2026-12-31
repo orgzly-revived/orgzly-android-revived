@@ -185,6 +185,14 @@
                 android:minHeight="56dp"
                 android:text="@string/template_scheduled"/>
 
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/template_use_datetree"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="@dimen/screen_edge"
+                android:minHeight="56dp"
+                android:text="@string/template_use_datetree"/>
+
             <View style="@style/HorizontalDivider" />
 
         </LinearLayout>

@@ -1771,6 +1771,90 @@ class StructureTest : OrgzlyTest() {
         }
     }
 
+    private val today = Date()
+    private val year = "%tY".format(Locale.ENGLISH, today)
+    private val month = "%tY-%tm %tB".format(Locale.ENGLISH, today, today, today)
+    private val day = "%tF %tA".format(Locale.ENGLISH, today, today)
+
+    @Test
+    fun testDatetreeCreatesHeadings() {
+        val book = testUtils.setupBook("Book A", "")
+
+        dataRepository.createNote(
+            NotePayload("Hello"),
+            NotePlace(book.book.id, 0L, Place.UNSPECIFIED, "")
+        )
+
+        Assert.assertEquals(
+            """
+            * $year
+            ** $month
+            *** $day
+            **** Hello
+        """.trimIndent(),
+            exportBook(book).trim()
+        )
+    }
+    @Test
+    fun testDatetreeReusesExistingHeadings() {
+        val book = testUtils.setupBook(
+            "Book A",
+            """
+              * $year
+              ** $month
+              *** $day
+              **** First entry
+          """.trimIndent()
+        )
+
+        dataRepository.createNote(
+            NotePayload("Second entry"),
+            NotePlace(book.book.id, 0L, Place.UNSPECIFIED, "")
+        )
+
+        Assert.assertEquals(
+            """
+              * $year
+              ** $month
+              *** $day
+              **** First entry
+              **** Second entry
+          """.trimIndent(),
+            exportBook(book).trim()
+        )
+    }
+
+    @Test
+    fun testDatetreeInsertsBetweenExistingYears() {
+        val book = testUtils.setupBook(
+            "Book A",
+            """
+            * Personal
+            ** Journal
+            *** 1900
+            *** 2999
+        """.trimIndent()
+        )
+
+        dataRepository.createNote(
+            NotePayload("Hello"),
+            NotePlace(book.book.id, 0L, Place.UNSPECIFIED, "Personal/Journal")
+        )
+
+        Assert.assertEquals(
+            """
+            * Personal
+            ** Journal
+            *** 1900
+            *** $year
+            **** $month
+            ***** $day
+            ****** Hello
+            *** 2999
+        """.trimIndent(),
+            exportBook(book).trim()
+        )
+    }
     private fun getNote(title: String): Note {
         return dataRepository.getLastNote(title)!!
     }
