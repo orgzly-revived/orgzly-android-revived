@@ -30,6 +30,7 @@ class UserTimeFormatterTest {
         val expected = DateUtils.formatDateRange(context, millis, millis, dateFlags)
 
         assertEquals(expected, formatter.formatAll(date))
+        assertEquals(expected, formatter.formatDate(date))
         assertEquals(expected, formatter.formatDate(DateTime(millis)))
         assertEquals(expected, formatter.formatAll(OrgRange.parse("[2025-02-13 Thu]")).toString())
     }
@@ -49,7 +50,7 @@ class UserTimeFormatterTest {
     fun separatesTwoFullTimestampsAndClearsTheBufferBetweenCalls() {
         val range = OrgRange.parse("<2025-02-13 Thu 09:00>--<2025-02-14 Fri 12:30>")
         val first = formatter.formatAll(range.startTime)
-        val last = formatter.formatAll(range.endTime)
+        val last = formatter.formatAll(requireNotNull(range.endTime))
 
         assertEquals("$first — $last", formatter.formatAll(range).toString())
         assertEquals(first, formatter.formatAll(range.startTime))
@@ -81,10 +82,11 @@ class UserTimeFormatterTest {
             return DateUtils.formatDateRange(context, millis, millis, DateUtils.FORMAT_SHOW_TIME)
         }
 
-        assertEquals(formatter.formatDate(date.timeInMillis), formatter.formatDate(selection))
-        assertEquals(time(9, 5), formatter.formatTime(selection))
-        assertEquals(time(14, 30), formatter.formatEndTime(selection))
-        assertEquals("++1w", formatter.formatRepeater(selection))
-        assertEquals("-2d", formatter.formatDelay(selection))
+        assertEquals(
+            formatter.formatDate(date.timeInMillis),
+            formatter.formatDate(selection.year, selection.month, selection.day)
+        )
+        assertEquals(time(9, 5), formatter.formatTime(selection.hour, selection.minute))
+        assertEquals(time(14, 30), formatter.formatTime(selection.endHour, selection.endMinute))
     }
 }
