@@ -48,11 +48,9 @@ class StatesPreferenceFragment : PreferenceDialogFragmentCompat() {
         todoStates.addTextChangedListener(watcher)
         doneStates.addTextChangedListener(watcher)
 
-        val value = StateWorkflows(AppPreferences.states(context))
-
-        if (value.size > 0) {
-            todoStates.setText(value[0].todoKeywords.toString())
-            doneStates.setText(value[0].doneKeywords.toString())
+        StateWorkflows(AppPreferences.states(context)).firstOrNull()?.let { workflow ->
+            todoStates.setText(workflow.todoKeywords.toString())
+            doneStates.setText(workflow.doneKeywords.toString())
         }
 
         // Validate states when dialog is displayed for the first time

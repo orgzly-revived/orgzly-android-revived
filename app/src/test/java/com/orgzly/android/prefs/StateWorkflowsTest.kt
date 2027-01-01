@@ -25,6 +25,15 @@ class StateWorkflowsTest {
     }
 
     @Test
+    fun keywordsKeepTheirFirstPositionAcrossWorkflowsWithoutChangingTheDeclaration() {
+        val declaration = "WAIT NEXT | CLOSED\nNEXT BUG | FIXED CLOSED"
+        val workflows = StateWorkflows(declaration)
+        assertEquals(listOf("WAIT", "NEXT", "BUG"), workflows.todoKeywords().toList())
+        assertEquals(listOf("CLOSED", "FIXED"), workflows.doneKeywords().toList())
+        assertEquals(declaration, workflows.toString())
+    }
+
+    @Test
     fun aBarDeclaresOneWorkflowWithNoStates() {
         val empty = StateWorkflows("|").single()
         assertTrue(empty.todoKeywords.isEmpty())

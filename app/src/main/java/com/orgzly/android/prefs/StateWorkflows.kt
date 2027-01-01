@@ -13,5 +13,10 @@ class StateWorkflows(value: String?) : AbstractList<OrgStatesWorkflow>() {
 
     override fun get(index: Int): OrgStatesWorkflow = workflows[index]
 
+    // The first keyword in each set is also the default when switching a note's state.
+    fun todoKeywords(): Set<String> = flatMapTo(linkedSetOf()) { it.todoKeywords }
+
+    fun doneKeywords(): Set<String> = flatMapTo(linkedSetOf()) { it.doneKeywords }
+
     override fun toString(): String = workflows.joinToString("\n")
 }
