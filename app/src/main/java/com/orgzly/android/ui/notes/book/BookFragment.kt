@@ -22,7 +22,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.orgzly.BuildConfig
 import com.orgzly.R
 import com.orgzly.android.App
-import com.orgzly.android.BookUtils
+import com.orgzly.android.displayTitle
 import com.orgzly.android.data.BookWorkflow
 import com.orgzly.android.data.LogDonePolicy
 import com.orgzly.android.db.NotesClipboard
@@ -841,7 +841,7 @@ class BookFragment :
                 scrollToPosition(0)
             }
 
-            title = BookUtils.getFragmentTitleForBook(currentBook)
+            title = currentBook?.displayTitle
         }
     }
 

@@ -10,7 +10,7 @@ import androidx.lifecycle.ViewModelProvider
 import com.orgzly.BuildConfig
 import com.orgzly.R
 import com.orgzly.android.App
-import com.orgzly.android.BookUtils
+import com.orgzly.android.displayTitle
 import com.orgzly.android.data.DataRepository
 import com.orgzly.android.db.entity.Book
 import com.orgzly.android.prefs.AppPreferences
@@ -130,7 +130,7 @@ class BookPrefaceFragment : CommonFragment() {
                 binding.fragmentBookPrefaceContainer.scrollTo(0, 0)
             }
 
-            title = BookUtils.getFragmentTitleForBook(book)
+            title = book?.displayTitle
             subtitle = getString(R.string.preface_in_book)
         }
     }
