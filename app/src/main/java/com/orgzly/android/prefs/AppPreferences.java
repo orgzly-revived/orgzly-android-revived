@@ -15,7 +15,6 @@ import com.orgzly.R;
 import com.orgzly.android.App;
 import com.orgzly.android.LocalStorage;
 import com.orgzly.BuildConfig;
-import com.orgzly.org.OrgStatesWorkflow;
 
 import org.eclipse.jgit.transport.URIish;
 import org.jetbrains.annotations.NotNull;
@@ -28,7 +27,6 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -701,13 +699,9 @@ public class AppPreferences {
     /** Parses states preference, which can be slow. */
     public static void updateStaticKeywords(Context context) {
         synchronized (AppPreferences.class) {
-            todoKeywords = new LinkedHashSet<>();
-            doneKeywords = new LinkedHashSet<>();
-
-            for (OrgStatesWorkflow workflow: new StateWorkflows(states(context))) {
-                todoKeywords.addAll(workflow.getTodoKeywords());
-                doneKeywords.addAll(workflow.getDoneKeywords());
-            }
+            StateWorkflows workflows = new StateWorkflows(states(context));
+            todoKeywords = workflows.todoKeywords();
+            doneKeywords = workflows.doneKeywords();
         }
     }
 

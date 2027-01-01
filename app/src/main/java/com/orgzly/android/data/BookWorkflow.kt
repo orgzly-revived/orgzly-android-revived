@@ -39,10 +39,10 @@ object BookWorkflow {
         prefaces.mapNotNull { book -> fromPreface(book.preface)?.let { book.id to it } }.toMap()
 
     fun todoKeywords(context: Context, preface: String?): Set<String> =
-        of(context, preface).flatMapTo(LinkedHashSet()) { it.todoKeywords }
+        of(context, preface).todoKeywords()
 
     fun doneKeywords(context: Context, preface: String?): Set<String> =
-        of(context, preface).flatMapTo(LinkedHashSet()) { it.doneKeywords }
+        of(context, preface).doneKeywords()
 
     /**
      * [state] as [target] can hold it: kept when [target] declares it, otherwise [target]'s first

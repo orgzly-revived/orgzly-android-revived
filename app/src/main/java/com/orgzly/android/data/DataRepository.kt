@@ -2444,10 +2444,10 @@ class DataRepository @Inject constructor(
 
             OrgParser.Builder()
                 .setTodoKeywords(
-                    workflow?.flatMapTo(LinkedHashSet()) { it.todoKeywords }
+                    workflow?.todoKeywords()
                         ?: AppPreferences.todoKeywordsSet(context))
                 .setDoneKeywords(
-                    workflow?.flatMapTo(LinkedHashSet()) { it.doneKeywords }
+                    workflow?.doneKeywords()
                         ?: AppPreferences.doneKeywordsSet(context))
         }
 
