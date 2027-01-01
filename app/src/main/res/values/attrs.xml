@@ -1,12 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 
 <resources>
-    <declare-styleable name="GesturedListView">
-        <attr name="menu_container" format="reference"/>
-        <attr name="menu_for_fling_right" format="integer"/>
-        <attr name="menu_for_fling_left" format="integer"/>
-    </declare-styleable>
-
     <declare-styleable name="IntegerRange">
         <attr name="min" format="integer"/>
         <attr name="max" format="integer"/>

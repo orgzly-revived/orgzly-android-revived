@@ -48,12 +48,6 @@
 
     <dimen name="fragment_query_bottom_padding">88dp</dimen>
 
-    <!-- Duration of animation for opening, closing and switching a quick bar -->
-    <integer name="quick_bar_animation_duration">150</integer>
-
-    <!-- Height of the quick bar when fully opened -->
-    <dimen name="quick_bar_height">48dp</dimen>
-
     <dimen name="fold_button_width">48dp</dimen>
 
     <dimen name="fab_stack_spacing">80dp</dimen>
