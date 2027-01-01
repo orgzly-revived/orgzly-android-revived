@@ -253,22 +253,22 @@ class TimestampDialogFragment : DialogFragment(), View.OnClickListener {
 
             titleBinding.timestamp.text = userTimeFormatter.formatAll(orgDateTime)
 
-            binding.datePickerButton.text = userTimeFormatter.formatDate(dateTime)
+            binding.datePickerButton.text = userTimeFormatter.formatDate(dateTime.year, dateTime.month, dateTime.day)
 
-            binding.timePickerButton.text = userTimeFormatter.formatTime(dateTime)
+            binding.timePickerButton.text = userTimeFormatter.formatTime(dateTime.hour, dateTime.minute)
             binding.timeUsedCheckbox.isChecked = dateTime.isTimeUsed
 
-            binding.endTimePickerButton.text = userTimeFormatter.formatEndTime(dateTime)
+            binding.endTimePickerButton.text = userTimeFormatter.formatTime(dateTime.endHour, dateTime.endMinute)
             binding.endTimeUsedCheckbox.isChecked = dateTime.isEndTimeUsed
             // Disable if there is no start time
             binding.endTimePickerLabel.isEnabled = dateTime.isTimeUsed
             binding.endTimePickerButton.isEnabled = dateTime.isTimeUsed
             binding.endTimeUsedCheckbox.isEnabled = dateTime.isTimeUsed
 
-            binding.repeaterPickerButton.text = userTimeFormatter.formatRepeater(dateTime)
+            binding.repeaterPickerButton.text = dateTime.repeater.toString()
             binding.repeaterUsedCheckbox.isChecked = dateTime.isRepeaterUsed
 
-            binding.delayPickerButton.text = userTimeFormatter.formatDelay(dateTime)
+            binding.delayPickerButton.text = dateTime.delay.toString()
             binding.delayUsedCheckbox.isChecked = dateTime.isDelayUsed
         }
     }
